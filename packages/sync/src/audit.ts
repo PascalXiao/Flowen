@@ -31,9 +31,13 @@ export const AUDIT_ACTIONS: Record<string, readonly [AuditCategory, string]> = {
   "space.delete": ["space", "删除空间"],
   "space.restore": ["space", "撤销删除空间"],
   "space.purge": ["space", "彻底删除空间"],
+  "space.setJoinApprovers": ["space", "设置加入申请审批人"],
   "space.importDemo": ["space", "导入示例模板"],
   // 成员与权限
   "space.addMember": ["member", "添加成员"],
+  "space.joinRequest": ["member", "申请加入空间"],
+  "space.joinApprove": ["member", "同意加入申请"],
+  "space.joinReject": ["member", "拒绝加入申请"],
   "space.setMemberRole": ["member", "修改成员角色"],
   "space.removeMember": ["member", "移除成员"],
   "space.handover": ["member", "工作交接"],

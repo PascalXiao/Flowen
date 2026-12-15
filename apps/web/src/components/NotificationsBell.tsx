@@ -58,6 +58,12 @@ export function NotificationsBell() {
                     markRead(n.readAt == null ? [n.id] : []);
                     setOpen(false);
                     if (n.workItemId) navigate({ to: "/items/$itemId", params: { itemId: n.workItemId } });
+                    // 加入申请：去权限页处理
+                    else if (n.kind === "joinRequest")
+                      navigate({
+                        to: "/spaces/$spaceId/setting/$tab",
+                        params: { spaceId: n.spaceId, tab: "permission" },
+                      });
                     // 空间级的通知（如空间被删除）：进空间主页
                     else navigate({ to: "/spaces/$spaceId/home", params: { spaceId: n.spaceId } });
                   }}

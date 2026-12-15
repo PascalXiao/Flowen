@@ -11,6 +11,7 @@ import { HandoverCard } from "@/components/HandoverCard";
 import { LinkRulesCard } from "@/components/LinkRulesCard";
 import { RecycleBinCard } from "@/components/RecycleBinCard";
 import { SpaceInfoCard } from "@/components/SpaceInfoCard";
+import { JoinApproversCard, JoinRequestsCard, useCanDecideJoin } from "@/components/SpaceJoin";
 import { DeleteSpaceCard } from "@/components/SpaceTrash";
 import { UserGroupsCard } from "@/components/UserGroupsCard";
 import { Avatar } from "@/components/ui/avatar";
@@ -55,6 +56,7 @@ export function SpaceSettingsPage() {
   const [space, result] = useQuery(queries.spaces.byId({ id: spaceId }));
   useActiveSpace(spaceId);
   const tab: SettingTab = SETTING_TABS.some(([k]) => k === rawTab) ? (rawTab as SettingTab) : "basicInfo";
+  const canDecideJoin = useCanDecideJoin(space);
 
   if (!space)
     return (
@@ -79,6 +81,7 @@ export function SpaceSettingsPage() {
         {tab === "basicInfo" && (
           <>
             <SpaceInfoCard space={space} canManage={isAdmin} />
+            <JoinApproversCard space={space} canManage={isAdmin} />
             <BusinessLinesCard
               key={JSON.stringify(space.businessLines)}
               spaceId={spaceId}
@@ -93,6 +96,7 @@ export function SpaceSettingsPage() {
         {tab === "workObjectSetting" && <TypesCard space={space} canManage={isAdmin} />}
         {tab === "permission" && (
           <>
+            {canDecideJoin && !space.deletedAt && <JoinRequestsCard space={space} />}
             <MembersCard space={space} canManage={isAdmin} />
             <UserGroupsCard
               spaceId={spaceId}

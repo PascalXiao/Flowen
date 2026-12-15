@@ -280,6 +280,8 @@ export async function applySpaceSnapshot(
     timezone: snapshot.space.timezone,
     calendar: snapshot.space.calendar as never,
     home: homeFor(home, tables),
+    // 加入申请由新空间的创建人审批
+    joinApprovers: [target.actor],
   });
   await db.insert(schema.spaceMember).values({ spaceId: target.spaceId, userId: target.actor, role: "admin" });
 

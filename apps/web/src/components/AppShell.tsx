@@ -25,6 +25,7 @@ import {
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { SearchDialog } from "@/components/SearchDialog";
+import { SpaceUnavailable } from "@/components/SpaceJoin";
 import { DeletedSpaceBanner } from "@/components/SpaceTrash";
 import { Avatar } from "@/components/ui/avatar";
 import {
@@ -71,11 +72,20 @@ export function AppShell({ user, children }: { user: { id: string; name: string 
           )}
         >
           <DeletedSpaceBanner spaceId={spaceId} />
-          {children}
+          <SpaceGate pathname={pathname}>{children}</SpaceGate>
         </main>
       </div>
     </ActiveSpace.Provider>
   );
+}
+
+/** 空间里的页面：空间不存在或自己不是成员时，换成「空间不存在 / 申请加入」。 */
+function SpaceGate({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const match = /^\/spaces\/([^/]+)/.exec(pathname);
+  const spaceId = match ? decodeURIComponent(match[1] ?? "") : undefined;
+  const [space, result] = useQuery(spaceId ? queries.spaces.byId({ id: spaceId }) : undefined);
+  if (spaceId && !space && result.type === "complete") return <SpaceUnavailable key={spaceId} spaceId={spaceId} />;
+  return children;
 }
 
 /** 导航项；当前页由 Link 标上 data-status="active"。 */
