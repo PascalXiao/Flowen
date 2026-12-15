@@ -1,6 +1,6 @@
-import { mutators, queries, teamMemberIds, teamWithDescendants } from "@fp/sync";
+import { isOrgTeam, mutators, queries, teamMemberIds, teamWithDescendants } from "@fp/sync";
 import { useQuery, useZero } from "@rocicorp/zero/react";
-import { ChevronDown, ChevronRight, Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { useActiveSpace } from "@/components/AppShell";
 import { AuditLog } from "@/components/AuditLog";
@@ -167,7 +167,11 @@ function TeamTree({
               onClick={() => onSelect(t.id)}
               className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
             >
-              <Users className="size-3.5 shrink-0 text-fg-subtle" />
+              {isOrgTeam(t) ? (
+                <Building2 aria-label="组织架构同步" className="size-3.5 shrink-0 text-fg-subtle" />
+              ) : (
+                <Users className="size-3.5 shrink-0 text-fg-subtle" />
+              )}
               <span className="min-w-0 flex-1 truncate">{t.name}</span>
               <span className="text-fg-subtle text-xs tabular-nums">{t.members.length}</span>
             </button>
@@ -214,6 +218,8 @@ function TeamDetail({
   const shown = scope === "all" ? all : direct;
   const parents = teams.filter((t) => (team.parentIds ?? []).includes(t.id));
   const setMembers = (userIds: string[]) => run(mutators.team.setMembers({ id: team.id, userIds }));
+  const synced = isOrgTeam(team);
+  const editMembers = canManage && !synced;
 
   return (
     <div className="flex flex-col">
@@ -222,6 +228,7 @@ function TeamDetail({
           <span className="flex items-center gap-2 text-base">
             {team.name}
             <span className="font-normal text-fg-subtle text-sm">{direct.length} 人</span>
+            {synced && <Tag tone="teal">组织架构同步</Tag>}
           </span>
         }
         actions={
@@ -231,13 +238,20 @@ function TeamDetail({
                 <Pencil />
                 编辑
               </Button>
-              <Button variant="ghost" size="sm" aria-label={`删除团队 ${team.name}`} onClick={onDelete}>
-                <Trash2 />
-              </Button>
+              {!synced && (
+                <Button variant="ghost" size="sm" aria-label={`删除团队 ${team.name}`} onClick={onDelete}>
+                  <Trash2 />
+                </Button>
+              )}
             </span>
           )
         }
       >
+        {synced && (
+          <p className="mb-3 text-fg-subtle text-sm">
+            这个团队从组织架构同步：名称、上级和成员跟着部门走，部门有变化时在「企业管理 · 组织架构」里同步。
+          </p>
+        )}
         <dl className="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-fg-subtle">说明</dt>
           <dd>{team.description || <span className="text-fg-subtle">—</span>}</dd>
@@ -251,6 +265,7 @@ function TeamDetail({
           </dd>
           <dt className="text-fg-subtle">团队管理员</dt>
           <dd className="flex flex-wrap gap-3">
+            {(team.admins ?? []).length === 0 && <span className="text-fg-subtle">企业管理员</span>}
             {(team.admins ?? []).map((id) => (
               <span key={id} className="flex items-center gap-1.5">
                 <Avatar id={id} name={nameOf(id)} size={18} />
@@ -290,7 +305,7 @@ function TeamDetail({
               ]}
             />
             {sub > 0 && <span className="text-fg-subtle text-xs">有 {sub} 个下级团队</span>}
-            {canManage && (
+            {editMembers && (
               <span className="ml-auto">
                 <PeoplePicker label="添加成员" people={people} value={direct} onChange={setMembers} />
               </span>
@@ -312,7 +327,7 @@ function TeamDetail({
                     </span>
                     {(team.admins ?? []).includes(id) && <Tag tone="violet">管理员</Tag>}
                     {!isDirect && <Tag>下级团队</Tag>}
-                    {canManage && isDirect && (
+                    {editMembers && isDirect && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -366,6 +381,8 @@ function TeamDialog({
   const [spaceIds, setSpaceIds] = useState<string[] | null>(team?.spaceIds?.length ? [...team.spaceIds] : null);
   const [error, setError] = useState<string | null>(null);
   const blocked = team ? teamWithDescendants(teams, team.id) : new Set<string>();
+  /** 同步来的团队：名称和上级跟着部门走，这里只能看。 */
+  const synced = !!team && isOrgTeam(team);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? id;
 
   async function submit(event: FormEvent) {
@@ -390,12 +407,20 @@ function TeamDialog({
       <DialogContent title={team ? "编辑团队" : "新建团队"} className="max-w-xl">
         <form className="flex flex-col gap-4" onSubmit={submit}>
           <Field label="团队名称">
-            <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} autoFocus />
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={60}
+              autoFocus={!synced}
+              disabled={synced}
+            />
           </Field>
           <Field label="说明">
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
           </Field>
-          <fieldset aria-label="上级团队" className="flex flex-col gap-1.5 text-sm">
+          {synced && <p className="text-fg-subtle text-sm">名称和上级团队从组织架构同步，不能在这里改。</p>}
+          <fieldset aria-label="上级团队" className="flex flex-col gap-1.5 text-sm" disabled={synced}>
             <legend className="mb-1.5 text-fg-muted">上级团队（可以选多个）</legend>
             <div className="flex max-h-32 flex-wrap gap-x-4 gap-y-1 overflow-y-auto">
               {teams.filter((t) => !blocked.has(t.id)).length === 0 && (

@@ -101,6 +101,9 @@ export const AUDIT_ACTIONS: Record<string, readonly [AuditCategory, string]> = {
   "spaceTemplate.delete": ["template", "删除空间模板"],
   // 企业
   "org.setAdmin": ["org", "设置企业管理员"],
+  "org.sync": ["org", "同步组织架构"],
+  "org.syncSettings": ["org", "修改组织架构同步设置"],
+  "org.syncDetach": ["org", "停用组织架构同步"],
   // 账号
   "account.signUp": ["account", "注册"],
   "account.login": ["account", "登录"],

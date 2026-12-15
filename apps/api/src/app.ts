@@ -1,6 +1,6 @@
 import { connect, type Database, schema } from "@fp/db";
 import { type FlowDefinition, validateFlow } from "@fp/engine";
-import { writeAudit } from "@fp/server";
+import { type FeishuConfig, feishuConfigFromEnv, writeAudit } from "@fp/server";
 import { spaceRoles } from "@fp/sync";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -12,6 +12,7 @@ import { config } from "./config.ts";
 import { dashboardRoutes } from "./dashboard.ts";
 import { listStatsRoutes } from "./list-stats.ts";
 import { createOpenApiHandler, OPEN_API_PREFIX } from "./open-api.ts";
+import { orgSyncRoutes } from "./org-sync.ts";
 import { importDemoTemplate } from "./seed/demo.ts";
 import { clientIp, spaceAdminRoutes } from "./space-admin.ts";
 import { spaceJoinRoutes } from "./space-join.ts";
@@ -24,6 +25,9 @@ export interface Services {
   auth: Auth;
   zero: ReturnType<typeof createZeroHandlers>;
   blobs: BlobStore;
+  /** 组织架构同步用的飞书应用配置（环境变量 FEISHU_APP_ID / FEISHU_APP_SECRET）；测试里可以换成假的。 */
+  feishu?: FeishuConfig | null;
+  feishuFetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
 export function createServices(databaseUrl = config.databaseUrl, filesDir = config.filesDir): Services {
@@ -35,11 +39,17 @@ export function createServices(databaseUrl = config.databaseUrl, filesDir = conf
     rateLimit: config.authRateLimit,
     orgAdminEmails: config.orgAdminEmails,
   });
-  return { database, auth, zero: createZeroHandlers(database), blobs: fileBlobStore(filesDir) };
+  return {
+    database,
+    auth,
+    zero: createZeroHandlers(database),
+    blobs: fileBlobStore(filesDir),
+    feishu: feishuConfigFromEnv(),
+  };
 }
 
 /** HTTP 应用：登录、Zero 的查询和写入转发、附件、开放接口和它的令牌。 */
-export function createApp({ database, auth, zero, blobs }: Services) {
+export function createApp({ database, auth, zero, blobs, feishu, feishuFetch }: Services) {
   const openApi = createOpenApiHandler();
 
   async function userID(headers: Headers): Promise<string | null> {
@@ -66,6 +76,7 @@ export function createApp({ database, auth, zero, blobs }: Services) {
       .route("/", spaceAdminRoutes(database, userID))
       .route("/", spaceTrashRoutes(database, blobs, userID))
       .route("/", spaceJoinRoutes(database, userID))
+      .route("/", orgSyncRoutes(database, userID, { feishu: feishu ?? null, fetch: feishuFetch }))
       // 开放接口给服务端调用，用令牌认证，不带 cookie，所以不需要 CORS 白名单
       .all(`${OPEN_API_PREFIX}/*`, async (c) => {
         const { matched, response } = await openApi.handle(c.req.raw, {

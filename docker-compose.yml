@@ -24,6 +24,10 @@ x-app: &app
     WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-false}
     # 注册时直接成为企业管理员的邮箱（逗号分隔）；不设时第一个注册的人是企业管理员
     ORG_ADMIN_EMAILS: ${ORG_ADMIN_EMAILS:-}
+    # 组织架构从飞书通讯录同步时填飞书自建应用的凭证；海外 Lark 另设 FEISHU_BASE_URL=https://open.larksuite.com
+    FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+    FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+    FEISHU_BASE_URL: ${FEISHU_BASE_URL:-}
 
 services:
   postgres:

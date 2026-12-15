@@ -7,6 +7,8 @@ import { zql } from "./schema.gen.ts";
  * - 企业管理员：管理所有团队、企业模板，看审计日志，指定别的企业管理员。
  * - 团队：谁都可以新建（自己成为团队管理员）；团队管理员和企业管理员能改、能删。
  *   上级团队可以有多个，不能成环；可用空间为空表示所有空间都能用。
+ * - 从组织架构同步来的团队（source = org）：名称、上级和成员由同步维护，这里不能改也不能删；
+ *   描述、团队管理员和可用空间照常能改。同步本身在服务端（@fp/server 的 org-sync.ts）。
  */
 
 export async function isOrgAdmin(tx: Transaction, userID: string): Promise<boolean> {
@@ -50,7 +52,17 @@ export const updateTeamArgs = z.object({ id: z.string(), ...teamBody });
 export const setTeamMembersArgs = z.object({ id: z.string(), userIds });
 export const deleteTeamArgs = z.object({ id: z.string() });
 
-type TeamRow = { id: string; name: string; parentIds: readonly string[] | null; admins: readonly string[] | null };
+type TeamRow = {
+  id: string;
+  name: string;
+  source?: string | null;
+  parentIds: readonly string[] | null;
+  admins: readonly string[] | null;
+};
+
+/** 从组织架构同步来的团队。 */
+export const isOrgTeam = (team: { source?: string | null }) => team.source === "org";
+const ORG_LOCKED = "这个团队从组织架构同步，名称、上级和成员请在组织架构里改，下次同步会更新过来。";
 
 /** 能管理这个团队：企业管理员或团队管理员。 */
 async function requireTeamAdmin(tx: Transaction, id: string, userID: string): Promise<TeamRow> {
@@ -100,6 +112,8 @@ export async function createTeam(tx: Transaction, args: z.output<typeof createTe
     parentIds: [...new Set(args.parentIds)],
     admins,
     spaceIds: args.spaceIds,
+    source: "manual",
+    externalId: null,
     sort: teams.length,
     createdBy: userID,
     createdAt: Date.now(),
@@ -109,13 +123,21 @@ export async function createTeam(tx: Transaction, args: z.output<typeof createTe
 }
 
 export async function updateTeam(tx: Transaction, args: z.output<typeof updateTeamArgs>, userID: string) {
-  await requireTeamAdmin(tx, args.id, userID);
+  const team = await requireTeamAdmin(tx, args.id, userID);
   const teams = await tx.run(zql.team);
-  const error = checkTeamParents(teams, args.id, args.parentIds);
-  if (error) throw new Error(error);
-  if (teams.some((t) => t.id !== args.id && t.name === args.name))
-    throw new Error(`已经有叫「${args.name}」的团队了。`);
-  if (args.admins.length === 0) throw new Error("团队至少要有一个管理员。");
+  if (isOrgTeam(team)) {
+    // 同步来的团队：名称和上级跟着组织架构走；没有管理员时由企业管理员管
+    const same = (a: readonly string[], b: readonly string[]) =>
+      a.length === b.length && [...a].sort().join() === [...b].sort().join();
+    if (args.name !== team.name || !same([...new Set(args.parentIds)], team.parentIds ?? []))
+      throw new Error(ORG_LOCKED);
+  } else {
+    const error = checkTeamParents(teams, args.id, args.parentIds);
+    if (error) throw new Error(error);
+    if (teams.some((t) => t.id !== args.id && t.name === args.name))
+      throw new Error(`已经有叫「${args.name}」的团队了。`);
+    if (args.admins.length === 0) throw new Error("团队至少要有一个管理员。");
+  }
   await checkUsers(tx, args.admins);
   await tx.mutate.team.update({
     id: args.id,
@@ -129,7 +151,7 @@ export async function updateTeam(tx: Transaction, args: z.output<typeof updateTe
 
 /** 整体设置团队成员，返回加上和移出的人（审计用）。 */
 export async function setTeamMembers(tx: Transaction, args: z.output<typeof setTeamMembersArgs>, userID: string) {
-  await requireTeamAdmin(tx, args.id, userID);
+  if (isOrgTeam(await requireTeamAdmin(tx, args.id, userID))) throw new Error(ORG_LOCKED);
   await checkUsers(tx, args.userIds);
   const existing = await tx.run(zql.teamMember.where("teamId", args.id));
   const want = new Set(args.userIds);
@@ -143,7 +165,8 @@ export async function setTeamMembers(tx: Transaction, args: z.output<typeof setT
 
 /** 删除团队：下级团队不删，只是不再挂在它下面。 */
 export async function deleteTeam(tx: Transaction, args: z.output<typeof deleteTeamArgs>, userID: string) {
-  await requireTeamAdmin(tx, args.id, userID);
+  if (isOrgTeam(await requireTeamAdmin(tx, args.id, userID)))
+    throw new Error("这个团队从组织架构同步，部门在组织架构里删除后，下次同步会自动移除。");
   for (const t of await tx.run(zql.team))
     if ((t.parentIds ?? []).includes(args.id))
       await tx.mutate.team.update({ id: t.id, parentIds: (t.parentIds ?? []).filter((p) => p !== args.id) });
