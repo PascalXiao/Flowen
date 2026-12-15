@@ -86,6 +86,20 @@ export interface ChartDimension {
   /** by = field 时的字段键（计算字段是 calc:键），by = role 时的角色键。 */
   key?: string;
   grain?: TimeGrain;
+  /**
+   * 人员维度（创建人、角色、节点负责人、人员字段）按所属团队统计：一个人在几个团队就算进几个团队，
+   * 同一行里同一个团队只算一次；不在任何团队的人归到「未加入团队」。
+   */
+  team?: boolean;
+}
+
+/** 能按所属团队统计的维度：值是人。 */
+export function isPersonDimension(dim: ChartDimension | null | undefined, fields: readonly ChartFieldDef[]): boolean {
+  if (!dim) return false;
+  if (dim.by === "creator" || dim.by === "role" || dim.by === "nodeOwner") return true;
+  if (dim.by !== "field") return false;
+  const type = fields.find((f) => f.key === dim.key)?.dataType;
+  return type === "user" || type === "singleUser" || type === "multiPerson";
 }
 
 export const METRIC_AGGS = ["count", "countDistinct", "sum", "avg", "max", "min", "median", "formula"] as const;
@@ -243,6 +257,8 @@ export interface ChartContext {
   timeZone: string;
   /** 现在（毫秒），算耗时、今天、对比周期用；不给就用当前时间。 */
   now?: number;
+  /** 一个人直接所在的团队；按团队统计时用，不给时所有人都算「未加入团队」。 */
+  userTeams?: (userId: string) => readonly { id: string; name: string }[];
 }
 
 /** 节点度量用的系统字段（数字），字段键以 $node. 开头。 */
@@ -334,6 +350,8 @@ const NODE_STATE_ORDER = ["notStarted", "inProgress", "completed", "skipped"];
 export const EMPTY_GROUP = "__empty__";
 /** 前 N 个之外合并的分组。 */
 export const OTHER_GROUP = "__other__";
+/** 按团队统计时，不在任何团队的人。 */
+export const NO_TEAM_GROUP = "__noTeam__";
 /** 没有二级分组、只有一个指标时唯一系列的键。 */
 const SINGLE = "__value__";
 /** 多个指标时第 i 个指标的系列键。 */
@@ -389,6 +407,23 @@ interface Row extends ChartItem {
 
 /** 一行在某个维度上落在哪些分组（多选字段、多个角色成员会落在多个分组）。 */
 function groupsOf(row: Row, dim: ChartDimension, ctx: ChartContext): ChartGroup[] {
+  const groups = rawGroupsOf(row, dim, ctx);
+  if (!dim.team || !isPersonDimension(dim, ctx.fields)) return groups;
+  // 人换成他们所在的团队，同一行里同一个团队只算一次
+  const teams = new Map<string, ChartGroup>();
+  for (const g of groups) {
+    if (g.key === EMPTY_GROUP) {
+      teams.set(g.key, g);
+      continue;
+    }
+    const of = ctx.userTeams?.(g.key) ?? [];
+    if (of.length === 0) teams.set(NO_TEAM_GROUP, { key: NO_TEAM_GROUP, label: "未加入团队" });
+    for (const t of of) teams.set(t.id, { key: t.id, label: t.name });
+  }
+  return [...teams.values()];
+}
+
+function rawGroupsOf(row: Row, dim: ChartDimension, ctx: ChartContext): ChartGroup[] {
   const empty = [{ key: EMPTY_GROUP, label: "未填写" }];
   switch (dim.by) {
     case "type":
@@ -454,7 +489,7 @@ function naturalOrder(
   ctx: ChartContext,
   nodeOrder: readonly string[],
 ): (a: ChartGroup, b: ChartGroup) => number {
-  const last = (g: ChartGroup) => (g.key === EMPTY_GROUP || g.key === OTHER_GROUP ? 1 : 0);
+  const last = (g: ChartGroup) => (g.key === EMPTY_GROUP || g.key === OTHER_GROUP || g.key === NO_TEAM_GROUP ? 1 : 0);
   let rank: ((g: ChartGroup) => number) | null = null;
   if (dim.by === "status") rank = (g) => STATUS_ORDER.indexOf(g.key);
   if (dim.by === "nodeState") rank = (g) => NODE_STATE_ORDER.indexOf(g.key);
@@ -464,8 +499,14 @@ function naturalOrder(
     const options = field?.options ?? [];
     if (options.length) rank = (g) => options.findIndex((o) => o.value === g.key);
   }
+  // 团队按名称排
+  const byLabel = !!dim.team && isPersonDimension(dim, ctx.fields);
   return (a, b) =>
-    last(a) - last(b) || (rank ? rank(a) - rank(b) : 0) || a.key.localeCompare(b.key, "zh-CN", { numeric: true }) || 0;
+    last(a) - last(b) ||
+    (rank ? rank(a) - rank(b) : 0) ||
+    (byLabel ? a.label.localeCompare(b.label, "zh-CN", { numeric: true }) : 0) ||
+    a.key.localeCompare(b.key, "zh-CN", { numeric: true }) ||
+    0;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;

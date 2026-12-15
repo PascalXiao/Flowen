@@ -18,6 +18,7 @@ import {
   checkChartConfig,
   computeChart,
   drillChart,
+  isPersonDimension,
   METRIC_AGG_LABEL,
   METRIC_FORMULA_FUNCTIONS,
   metricLabel,
@@ -27,7 +28,7 @@ import {
   TIME_GRAINS,
   type TimeGrain,
 } from "@fp/engine";
-import { clockFor, mutators, queries, usesClock, type WorkItemFilterArgs } from "@fp/sync";
+import { clockFor, mutators, queries, teamAvailableIn, usesClock, type WorkItemFilterArgs } from "@fp/sync";
 import { useQuery, useZero } from "@rocicorp/zero/react";
 import { Link, useParams } from "@tanstack/react-router";
 import { LayoutDashboard, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -42,7 +43,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyState, ErrorBanner, PageBody, PageHeader } from "@/components/ui/page";
 import { Popconfirm } from "@/components/ui/popconfirm";
 import { Segmented } from "@/components/ui/tabs";
-import { useTeamChoices, useWithTeams } from "@/lib/org";
+import { useTeamChoices, useTeams, useWithTeams } from "@/lib/org";
 import { cn, newId } from "@/lib/utils";
 
 type Space = NonNullable<ReturnType<typeof useSpace>>;
@@ -126,6 +127,16 @@ function syncedFields(config: ChartConfig): string[] | undefined {
 function useChart(space: Space, filter: WorkItemFilterArgs, config: ChartConfig) {
   const timeZone = space.timezone ?? "Asia/Shanghai";
   const withTeams = useWithTeams();
+  const teams = useTeams();
+  // 按团队统计用：每个人直接所在的、这个空间能用的团队
+  const teamsByUser = useMemo(() => {
+    const map = new Map<string, { id: string; name: string }[]>();
+    for (const t of teams) {
+      if (!teamAvailableIn(t, space.id)) continue;
+      for (const m of t.members) map.set(m.userId, [...(map.get(m.userId) ?? []), { id: t.id, name: t.name }]);
+    }
+    return map;
+  }, [teams, space.id]);
   const dims = [config.dimension, config.dimension2, config.series].flatMap((d) => (d?.key ? [d] : []));
   const [rows] = useQuery(
     queries.workItems.forChart({
@@ -178,6 +189,7 @@ function useChart(space: Space, filter: WorkItemFilterArgs, config: ChartConfig)
       typeName: (id) => space.workItemTypes.find((t) => t.id === id)?.name ?? id,
       userName: (id) => space.members.find((m) => m.userId === id)?.user?.name ?? "—",
       timeZone,
+      userTeams: (id) => teamsByUser.get(id) ?? [],
     };
     const byId = new Map(rows.map((w) => [w.id, w]));
     let data: ChartData;
@@ -198,7 +210,7 @@ function useChart(space: Space, filter: WorkItemFilterArgs, config: ChartConfig)
           return w ? [w] : [];
         }),
     };
-  }, [rows, space, filter, config, timeZone]);
+  }, [rows, space, filter, config, timeZone, teamsByUser]);
 }
 
 type DrillRow = ReturnType<ReturnType<typeof useChart>["drill"]>[number];
@@ -508,6 +520,7 @@ function ChartEditor({ space, chart, onClose }: { space: Space; chart: ChartRow 
         value={dimValue(value)}
         onChange={(e) => {
           const next = parseDim(e.target.value);
+          if (next && value?.team && isPersonDimension(next, allFields)) next.team = true;
           onChange(next && isTime(next) ? { ...next, grain: value?.grain ?? "month" } : next);
         }}
       >
@@ -528,6 +541,23 @@ function ChartEditor({ space, chart, onClose }: { space: Space; chart: ChartRow 
             {TIME_GRAIN_LABEL[g]}
           </option>
         ))}
+      </Select>
+    </Field>
+  );
+
+  /** 人员维度统计到人还是到所属团队。 */
+  const teamSelect = (label: string, value: ChartDimension, onChange: (d: ChartDimension) => void) => (
+    <Field label={label} hint={value.team ? "按人员直接所在的团队统计，一个人在几个团队就算进几个团队。" : undefined}>
+      <Select
+        aria-label={label}
+        value={value.team ? "team" : "person"}
+        onChange={(e) => {
+          const { team: _, ...rest } = value;
+          onChange(e.target.value === "team" ? { ...rest, team: true } : rest);
+        }}
+      >
+        <option value="person">人员</option>
+        <option value="team">所属团队</option>
       </Select>
     </Field>
   );
@@ -687,12 +717,19 @@ function ChartEditor({ space, chart, onClose }: { space: Space; chart: ChartRow 
                     {isTime(config.dimension) &&
                       config.dimension &&
                       grainSelect("时间粒度", config.dimension, (d) => set({ dimension: d }))}
+                    {config.dimension &&
+                      isPersonDimension(config.dimension, allFields) &&
+                      teamSelect("统计到", config.dimension, (d) => set({ dimension: d }))}
                     {kind === "pivot" &&
                       dimSelect("第二层行", config.dimension2, (d) => set({ dimension2: d }), "不分层")}
                     {kind === "pivot" &&
                       isTime(config.dimension2) &&
                       config.dimension2 &&
                       grainSelect("第二层粒度", config.dimension2, (d) => set({ dimension2: d }))}
+                    {kind === "pivot" &&
+                      config.dimension2 &&
+                      isPersonDimension(config.dimension2, allFields) &&
+                      teamSelect("第二层统计到", config.dimension2, (d) => set({ dimension2: d }))}
                     {hasSeries &&
                       dimSelect(
                         kind === "pivot" ? "列维度" : "二级分组",
@@ -704,6 +741,12 @@ function ChartEditor({ space, chart, onClose }: { space: Space; chart: ChartRow 
                       isTime(config.series) &&
                       config.series &&
                       grainSelect(kind === "pivot" ? "列粒度" : "二级分组粒度", config.series, (d) =>
+                        set({ series: d }),
+                      )}
+                    {hasSeries &&
+                      config.series &&
+                      isPersonDimension(config.series, allFields) &&
+                      teamSelect(kind === "pivot" ? "列统计到" : "二级分组统计到", config.series, (d) =>
                         set({ series: d }),
                       )}
                   </div>
