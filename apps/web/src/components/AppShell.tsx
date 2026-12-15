@@ -15,6 +15,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  PanelsTopLeft,
   Settings,
   Sun,
   Telescope,
@@ -170,6 +171,10 @@ function Sidebar({
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3">
         {space ? (
           <>
+            <Link to="/spaces/$spaceId/home" params={{ spaceId: space.id }} className={navItem}>
+              <PanelsTopLeft />
+              空间主页
+            </Link>
             <Link to="/spaces/$spaceId/overview" params={{ spaceId: space.id }} className={navItem}>
               <ChartColumn />
               仪表盘

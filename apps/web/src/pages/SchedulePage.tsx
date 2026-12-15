@@ -20,36 +20,18 @@ import { Avatar } from "@/components/ui/avatar";
 import { Select } from "@/components/ui/input";
 import { EmptyState, ErrorBanner, PageBody, PageHeader } from "@/components/ui/page";
 import { useTeamChoices, useTeams } from "@/lib/org";
+import { cn } from "@/lib/utils";
 
 const NO_CALENDAR = { holidays: [], extraWorkdays: [] };
 const fmt = (n: number) => n.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 
-/**
- * 人员排期：人 × 时间。每人一组，组里是他负责的节点排期条，
- * 左边一张表看每人的已排期项、总估分和未排期的节点。能改排期的人可以直接拖动横条。
- */
-export function SchedulePage() {
-  const { spaceId } = useParams({ from: "/app/spaces/$spaceId/schedule" });
-  useActiveSpace(spaceId);
-  const zero = useZero();
-  const me = String(zero.userID);
-  const [space] = useQuery(queries.spaces.byId({ id: spaceId }));
-  const [typeId, setTypeId] = useState("");
-  const [person, setPerson] = useState("");
-  const teams = useTeams();
-  const teamChoices = useTeamChoices(spaceId);
-  const [withCompleted, setWithCompleted] = useState("");
-  const filter = useMemo(() => (typeId ? { typeIds: [typeId] } : {}), [typeId]);
-  const [items] = useQuery(queries.workItems.plansBySpace({ spaceId, filter }));
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [error, setError] = useState<string | null>(null);
+/** plansBySpace 查到的一个工作项。 */
+type PlanItem = ReturnType<typeof usePlanItems>[number];
+const usePlanItems = (spaceId: string) => useQuery(queries.workItems.plansBySpace({ spaceId }))[0];
 
-  const timeZone = space?.timezone ?? "Asia/Shanghai";
-  const calendar = useMemo(() => WorkCalendar.fromConfig(space?.calendar ?? NO_CALENDAR), [space?.calendar]);
-  const role = space?.members.find((m) => m.userId === me)?.role;
-  const nameOf = (id: string) => space?.members.find((m) => m.userId === id)?.user?.name ?? "—";
-
-  const people = useMemo(() => {
+/** 每人负责的节点排期汇总（已排期、总估分、未排期），人员排期页和空间主页共用。 */
+export function usePeopleSchedule(items: readonly PlanItem[], includeCompleted: boolean): PersonSchedule[] {
+  return useMemo(() => {
     const graphs = new Map<string, FlowGraph>();
     const nodes: ScheduleNode[] = [];
     for (const item of items) {
@@ -76,8 +58,36 @@ export function SchedulePage() {
         });
       }
     }
-    return peopleSchedule(nodes, { includeCompleted: !!withCompleted });
-  }, [items, withCompleted]);
+    return peopleSchedule(nodes, { includeCompleted });
+  }, [items, includeCompleted]);
+}
+
+/**
+ * 人员排期：人 × 时间。每人一组，组里是他负责的节点排期条，
+ * 左边一张表看每人的已排期项、总估分和未排期的节点。能改排期的人可以直接拖动横条。
+ */
+export function SchedulePage() {
+  const { spaceId } = useParams({ from: "/app/spaces/$spaceId/schedule" });
+  useActiveSpace(spaceId);
+  const zero = useZero();
+  const me = String(zero.userID);
+  const [space] = useQuery(queries.spaces.byId({ id: spaceId }));
+  const [typeId, setTypeId] = useState("");
+  const [person, setPerson] = useState("");
+  const teams = useTeams();
+  const teamChoices = useTeamChoices(spaceId);
+  const [withCompleted, setWithCompleted] = useState("");
+  const filter = useMemo(() => (typeId ? { typeIds: [typeId] } : {}), [typeId]);
+  const [items] = useQuery(queries.workItems.plansBySpace({ spaceId, filter }));
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+
+  const timeZone = space?.timezone ?? "Asia/Shanghai";
+  const calendar = useMemo(() => WorkCalendar.fromConfig(space?.calendar ?? NO_CALENDAR), [space?.calendar]);
+  const role = space?.members.find((m) => m.userId === me)?.role;
+  const nameOf = (id: string) => space?.members.find((m) => m.userId === id)?.user?.name ?? "—";
+
+  const people = usePeopleSchedule(items, !!withCompleted);
   // 选了团队时看团队（含下级团队）的所有成员
   const inTeam = person.startsWith(TEAM_PREFIX)
     ? new Set(teamMemberIds(teams, person.slice(TEAM_PREFIX.length)))
@@ -217,11 +227,22 @@ export function SchedulePage() {
   );
 }
 
-/** 每人一行：已排期项、总估分、未排期的节点（展开看是哪些，点名称去填）。 */
-function PeopleTable({ people, nameOf }: { people: readonly PersonSchedule[]; nameOf: (id: string) => string }) {
+/**
+ * 每人一行：已排期项、总估分、未排期的节点（展开看是哪些，点名称去填）。
+ * bare：放在别的卡片里时不画自己的边框。
+ */
+export function PeopleTable({
+  people,
+  nameOf,
+  bare = false,
+}: {
+  people: readonly PersonSchedule[];
+  nameOf: (id: string) => string;
+  bare?: boolean;
+}) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <div className="overflow-x-auto rounded-lg border border-line-subtle bg-surface">
+    <div className={cn("overflow-x-auto", !bare && "rounded-lg border border-line-subtle bg-surface")}>
       <table aria-label="排期人员" className="w-full text-sm">
         <thead className="text-left text-xs text-fg-muted">
           <tr className="border-b border-line-subtle">

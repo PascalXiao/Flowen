@@ -122,12 +122,29 @@ export const verification = infra.table("verification", {
 
 // ───────────── 配置层 ─────────────
 
+/**
+ * 空间主页上的一张卡片。wide 为真时占满一行，否则占半行。
+ * 描述：一段说明文字，可以同时列出空间管理员；视图：一个公共视图的前几条工作项；
+ * 人员排期：每人的排期汇总；图表：度量页里的一张图。
+ */
+export type SpaceHomeCard =
+  | { id: string; kind: "description"; title: string; text: string; showAdmins: boolean; wide: boolean }
+  | { id: string; kind: "view"; viewId: string; wide: boolean }
+  | { id: string; kind: "schedule"; wide: boolean }
+  | { id: string; kind: "chart"; chartId: string; wide: boolean };
+/** 空间主页：管理员排好的卡片，所有成员看到的都一样。 */
+export interface SpaceHome {
+  cards: SpaceHomeCard[];
+}
+
 export const space = pgTable("space", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("Asia/Shanghai"),
   /** 工作日历：节假日和调休，排期按它数工作日。 */
   calendar: jsonb("calendar").$type<CalendarConfig>().notNull().default({ holidays: [], extraWorkdays: [] }),
+  /** 空间主页的卡片；没配过时为空，主页显示默认内容。 */
+  home: jsonb("home").$type<SpaceHome>(),
   createdAt: createdAt(),
 });
 

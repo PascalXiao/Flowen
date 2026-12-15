@@ -21,3 +21,5 @@ test-results/
 playwright-report/
 deploy/.env
 backups/
+# 端到端测试拍给评审看的截图
+apps/web/screenshots/
