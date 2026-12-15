@@ -211,12 +211,12 @@ describe("resolveOwners", () => {
       key: "t",
       version: 1,
       nodes: [
-        { key: "a", name: "A", completion: "allConfirm", ownerRoles: ["NPD", "开发"] },
+        { key: "a", name: "A", completion: "allConfirm", ownerRoles: ["产品经理", "开发"] },
         { key: "b", name: "B", completion: "auto", ownerRoles: [] },
       ],
       edges: [{ from: "a", to: "b" }],
     };
-    expect(resolveOwners(definition, { NPD: ["u1", "u2"], 开发: ["u2", "u3"] })).toEqual({
+    expect(resolveOwners(definition, { 产品经理: ["u1", "u2"], 开发: ["u2", "u3"] })).toEqual({
       a: ["u1", "u2", "u3"],
       b: [],
     });

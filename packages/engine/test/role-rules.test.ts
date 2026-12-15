@@ -40,7 +40,7 @@ describe("roles", () => {
     { key: "extra", name: "外协", config: { appear: { mode: "hidden" } } },
     {
       key: "npd",
-      name: "NPD",
+      name: "产品经理",
       config: {
         assign: {
           mode: "conditional",
