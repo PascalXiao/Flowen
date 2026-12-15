@@ -1,4 +1,4 @@
-import { dayFromIso, dayInTimeZone, dayToIso, WorkCalendar } from "@fp/engine";
+import { dayInTimeZone, dayToIso, WorkCalendar } from "@fp/engine";
 import { expect, test } from "@playwright/test";
 import { createItem, demoSpace } from "./helpers";
 
@@ -17,15 +17,17 @@ test("plan nodes on the gantt chart: auto schedule, set dates by hand, drag a ba
   await expect(startOf("开始")).toHaveValue(dayToIso(today));
   await expect(startOf("立项提案")).toHaveValue(dayToIso(calendar.onOrAfter(today)));
 
-  // 手动把立项提案定到 12 月 1 日（周二），财务分析顺延到 12 月 2 日
-  await startOf("立项提案").fill("2026-12-01");
+  // 手动把立项提案定到至少一周后的一个周二，财务分析顺延到第二天（周三）。
+  // 日期要在今天之后：早于开始节点的日期会被排期往后推。
+  const tuesday = today + 7 + ((2 - ((today + 4) % 7) + 7) % 7); // 1970-01-01 是周四
+  await startOf("立项提案").fill(dayToIso(tuesday));
   await expect(row("立项提案").getByRole("button", { name: "恢复自动" })).toBeVisible();
-  await expect(startOf("财务分析（立项）")).toHaveValue("2026-12-02");
+  await expect(startOf("财务分析（立项）")).toHaveValue(dayToIso(tuesday + 1));
 
   // 在甘特图上把财务分析的横条往后拖两天
   const canvas = page.getByRole("img", { name: "甘特图" });
   const first = Number(await canvas.getAttribute("data-first-day"));
-  const barLeft = (dayFromIso("2026-12-02") - first) * 26;
+  const barLeft = (tuesday + 1 - first) * 26;
   // 把横条所在的位置滚进可视区
   await canvas.evaluate((el, left) => {
     const scroller = el.closest(".overflow-auto") as HTMLElement;
@@ -44,7 +46,7 @@ test("plan nodes on the gantt chart: auto schedule, set dates by hand, drag a ba
   await page.mouse.move(x + 26, y, { steps: 3 });
   await page.mouse.move(x + 52, y, { steps: 3 });
   await page.mouse.up();
-  await expect(startOf("财务分析（立项）")).toHaveValue("2026-12-04");
+  await expect(startOf("财务分析（立项）")).toHaveValue(dayToIso(tuesday + 3));
 
   // 恢复自动排期
   await row("立项提案").getByRole("button", { name: "恢复自动" }).click();

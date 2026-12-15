@@ -52,11 +52,10 @@ test("space admins arrange the space home page, and members land on the same pag
   await expect(page.getByRole("region", { name: "关于新品空间" })).toContainText("有问题找 Pascal。");
   const view = page.getByRole("region", { name: "全部项目" });
   await expect(view.getByRole("link", { name: "新品 A" })).toBeVisible();
+  // 「查看全部」带着视图打开工作项列表（这个视图没有筛选条件，页签上亮的是「全部」）
   await view.getByRole("link", { name: "查看全部" }).click();
-  await expect(page.getByRole("tablist", { name: "视图" }).getByRole("tab", { name: "全部项目" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(page).toHaveURL(/\/spaces\/[^/]+\/[^/?]+\?view=/);
+  await expect(page.getByRole("grid").getByRole("link", { name: "新品 A" })).toBeVisible();
 
   // 成员进空间先到主页，看到的是同一份，没有编辑按钮
   const other = await browser.newContext();
