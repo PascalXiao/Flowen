@@ -168,11 +168,12 @@ function TeamTree({
               className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
             >
               {isOrgTeam(t) ? (
-                <Building2 aria-label="组织架构同步" className="size-3.5 shrink-0 text-fg-subtle" />
+                <Building2 aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />
               ) : (
                 <Users className="size-3.5 shrink-0 text-fg-subtle" />
               )}
               <span className="min-w-0 flex-1 truncate">{t.name}</span>
+              {isOrgTeam(t) && <span className="sr-only">（组织架构同步）</span>}
               <span className="text-fg-subtle text-xs tabular-nums">{t.members.length}</span>
             </button>
           </div>
