@@ -190,3 +190,18 @@ export async function choose(select: Locator, option: string | { label: string }
 export function selectByName(page: Page | Locator, name: string) {
   return page.locator(`span:has(> input[name="${name}"])`).getByRole("combobox");
 }
+
+/**
+ * 给评审看的截图：同一个页面各拍一张浅色、一张深色，存到 apps/web/screenshots/（CI 会作为 screenshots 产物上传）。
+ * 外观默认跟随系统，这里切换系统外观，拍完换回浅色。
+ */
+export async function screenshotBothThemes(page: Page, name: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+    // 等切换外观后的重绘和动画结束
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `screenshots/${name}-${colorScheme}.png`, fullPage: true });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}

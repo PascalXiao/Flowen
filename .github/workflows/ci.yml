@@ -69,3 +69,10 @@ jobs:
         with:
           name: playwright-traces
           path: apps/web/test-results
+      # 端到端测试顺手拍的页面截图（浅色、深色各一张），评审改动时下载来看
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: apps/web/screenshots
+          if-no-files-found: ignore
