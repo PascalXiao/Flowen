@@ -22,6 +22,7 @@ const dimension = z.object({
   ]),
   key: z.string().min(1).max(100).optional(),
   grain: z.enum(TIME_GRAINS).optional(),
+  team: z.boolean().optional(),
 });
 
 const metric = z.object({

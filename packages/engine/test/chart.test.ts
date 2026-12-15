@@ -137,6 +137,59 @@ describe("computeChart", () => {
   });
 });
 
+describe("by team", () => {
+  const teams: Record<string, { id: string; name: string }[]> = {
+    u1: [{ id: "t-fe", name: "前端组" }],
+    u2: [
+      { id: "t-fe", name: "前端组" },
+      { id: "t-qa", name: "测试组" },
+    ],
+  };
+  const teamCtx: ChartContext = { ...ctx, userTeams: (id) => teams[id] ?? [] };
+  const people = [
+    item({ createdBy: "u1", roles: { dev: ["u1", "u2"] }, values: { 工时: 3 } }),
+    item({ createdBy: "u2", roles: { dev: ["u3"] }, values: { 工时: 5 } }),
+    item({ createdBy: "u3", values: { 工时: 2 } }),
+  ];
+
+  it("counts a person in each of their teams, and people outside teams last", () => {
+    const data = computeChart(
+      people,
+      {
+        kind: "column",
+        dimension: { by: "creator", team: true },
+        metric: { agg: "sum", field: "工时" },
+        sort: "label",
+      },
+      teamCtx,
+    );
+    expect(data.groups.map((g) => g.label)).toEqual(["测试组", "前端组", "未加入团队"]);
+    expect(data.series[0]?.values).toEqual([5, 8, 2]);
+  });
+
+  it("counts a work item once per team even when several of its people are in it", () => {
+    const config = {
+      kind: "column" as const,
+      dimension: { by: "role" as const, key: "dev", team: true },
+      metric: { agg: "count" as const },
+      sort: "label" as const,
+    };
+    const data = computeChart(people, config, teamCtx);
+    expect(data.groups.map((g) => g.label)).toEqual(["测试组", "前端组", "未加入团队", "未填写"]);
+    expect(data.series[0]?.values).toEqual([1, 1, 1, 1]);
+    expect(drillChart(people, config, teamCtx, { group: "t-fe" })).toEqual([people[0]]);
+  });
+
+  it("ignores the team switch on dimensions that are not people", () => {
+    const data = computeChart(
+      people,
+      { kind: "column", dimension: { by: "type", team: true }, metric: { agg: "count" } },
+      teamCtx,
+    );
+    expect(data.groups.map((g) => g.label)).toEqual(["需求"]);
+  });
+});
+
 describe("checkChartConfig", () => {
   it("needs a numeric field to sum, and a dimension except for indicator cards", () => {
     expect(checkChartConfig({ kind: "column", metric: { agg: "sum", field: "优先级" } }, fields)).toContain(

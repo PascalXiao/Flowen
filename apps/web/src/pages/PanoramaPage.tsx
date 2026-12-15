@@ -12,6 +12,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/input";
 import { EmptyState, PageBody, PageHeader } from "@/components/ui/page";
 import { Segmented } from "@/components/ui/tabs";
+import { useTeams } from "@/lib/org";
 
 const useSources = () => useQuery(queries.spaces.panoramaSources())[0];
 const usePanorama = (typeIds: string[]) => useQuery(queries.workItems.panorama({ typeIds }))[0];
@@ -267,12 +268,14 @@ const CHART_DIMS = [
   ["status", "状态"],
   ["stage", "进行中节点 / 状态"],
   ["creator", "创建者"],
+  ["creatorTeam", "创建者所属团队"],
   ["createdAt", "创建时间（按月）"],
 ] as const;
 
 /** 度量模式：按一个聚合字段（或一个再按状态堆叠）计数，和度量页同一套图表。 */
 function PanoramaChart({ items, spaces }: { items: readonly Item[]; spaces: Sources }) {
   const names = useNames(spaces);
+  const teams = useTeams();
   const [kind, setKind] = useState<ChartKind>("column");
   const [dim, setDim] = useState<(typeof CHART_DIMS)[number][0]>("space");
   const [stack, setStack] = useState("");
@@ -300,13 +303,17 @@ function PanoramaChart({ items, spaces }: { items: readonly Item[]; spaces: Sour
       typeName: names.type,
       userName: names.user,
       timeZone: "Asia/Shanghai",
+      // 跨空间：所有团队都算
+      userTeams: (id) => teams.filter((t) => t.members.some((m) => m.userId === id)),
     };
     const toDim = (d: string) =>
       d === "space"
         ? ({ by: "field", key: SPACE_KEY } as const)
-        : d === "createdAt"
-          ? ({ by: "createdAt", grain: "month" } as const)
-          : ({ by: d } as { by: "type" | "status" | "stage" | "creator" });
+        : d === "creatorTeam"
+          ? ({ by: "creator", team: true } as const)
+          : d === "createdAt"
+            ? ({ by: "createdAt", grain: "month" } as const)
+            : ({ by: d } as { by: "type" | "status" | "stage" | "creator" });
     const config: ChartConfig = {
       kind,
       dimension: toDim(dim),
@@ -314,7 +321,7 @@ function PanoramaChart({ items, spaces }: { items: readonly Item[]; spaces: Sour
       metric: { agg: "count" },
     };
     return computeChart(chartItems, config, ctx);
-  }, [items, spaces, names, kind, dim, stack]);
+  }, [items, spaces, names, kind, dim, stack, teams]);
 
   return (
     <section aria-label="全景度量" className="flex flex-col gap-4 rounded-lg border border-line-subtle bg-surface p-4">
