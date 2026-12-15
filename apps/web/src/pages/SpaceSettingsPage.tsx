@@ -11,6 +11,7 @@ import { HandoverCard } from "@/components/HandoverCard";
 import { LinkRulesCard } from "@/components/LinkRulesCard";
 import { RecycleBinCard } from "@/components/RecycleBinCard";
 import { SpaceInfoCard } from "@/components/SpaceInfoCard";
+import { DeleteSpaceCard } from "@/components/SpaceTrash";
 import { UserGroupsCard } from "@/components/UserGroupsCard";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -86,6 +87,7 @@ export function SpaceSettingsPage() {
               canManage={isAdmin}
             />
             <CalendarCard spaceId={spaceId} calendar={space.calendar ?? NO_CALENDAR} canManage={isAdmin} />
+            {isAdmin && !space.deletedAt && <DeleteSpaceCard space={space} />}
           </>
         )}
         {tab === "workObjectSetting" && <TypesCard space={space} canManage={isAdmin} />}

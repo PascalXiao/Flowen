@@ -1,7 +1,7 @@
 import type { SpaceRole } from "@fp/db/schema";
-import type { Transaction } from "@rocicorp/zero";
+import type { ExpressionBuilder, Transaction } from "@rocicorp/zero";
 import { z } from "zod";
-import { zql } from "./schema.gen.ts";
+import { type Schema, zql } from "./schema.gen.ts";
 
 /*
  * 权限：空间角色（管理员、成员、访客）决定能不能写；工作项上的角色再细分字段和节点操作。
@@ -13,9 +13,30 @@ export const spaceRoles = ["admin", "member", "guest"] as const satisfies readon
 
 export const SPACE_ROLE_LABEL: Record<SpaceRole, string> = { admin: "管理员", member: "成员", guest: "访客" };
 
-/** 当前用户在空间里的成员记录；不是成员时返回 undefined。 */
-export function spaceMemberOf(tx: Transaction, spaceId: string, userID: string) {
-  return tx.run(zql.spaceMember.where("spaceId", spaceId).where("userId", userID).one());
+/**
+ * 空间对用户开放：是空间成员；待删除的空间（在回收站里）只对空间管理员开放，
+ * 方便他进去撤销删除或者再看一眼。查询里判断「能不能进这个空间」都用它。
+ */
+export function spaceOpen(userID: string) {
+  return ({ and, or, cmp, exists }: ExpressionBuilder<"space", Schema>) =>
+    and(
+      exists("members", (m) => m.where("userId", userID)),
+      or(
+        cmp("deletedAt", "IS", null),
+        exists("members", (m) => m.where("userId", userID).where("role", "admin")),
+      ),
+    );
+}
+
+/**
+ * 当前用户在空间里的成员记录；不是成员时返回 undefined。
+ * 空间删除后（待彻底删除）只有管理员还算成员，其他人什么都不能做。
+ */
+export async function spaceMemberOf(tx: Transaction, spaceId: string, userID: string) {
+  const member = await tx.run(zql.spaceMember.where("spaceId", spaceId).where("userId", userID).one());
+  if (!member || member.role === "admin") return member;
+  const space = await tx.run(zql.space.where("id", spaceId).one());
+  return space?.deletedAt == null ? member : undefined;
 }
 
 /** 能改工作项的人：空间管理员和成员。访客只能查看和评论。返回是否是管理员。 */

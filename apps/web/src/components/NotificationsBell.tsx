@@ -58,6 +58,8 @@ export function NotificationsBell() {
                     markRead(n.readAt == null ? [n.id] : []);
                     setOpen(false);
                     if (n.workItemId) navigate({ to: "/items/$itemId", params: { itemId: n.workItemId } });
+                    // 空间级的通知（如空间被删除）：进空间主页
+                    else navigate({ to: "/spaces/$spaceId/home", params: { spaceId: n.spaceId } });
                   }}
                 >
                   <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", n.readAt == null && "bg-accent")} />

@@ -1,5 +1,6 @@
 import { type Database, schema } from "@fp/db";
 import { dayInTimeZone, dayToIso, dayToTimestamp, nodeFlowOf } from "@fp/engine";
+import { spaceAccess } from "@fp/server";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
@@ -186,11 +187,7 @@ export function dashboardRoutes(database: Database, userID: (headers: Headers) =
     const me = await userID(c.req.raw.headers);
     if (!me) return c.json({ error: "未登录。" }, 401);
     const spaceId = c.req.param("spaceId");
-    const [member] = await database.db
-      .select()
-      .from(schema.spaceMember)
-      .where(and(eq(schema.spaceMember.spaceId, spaceId), eq(schema.spaceMember.userId, me)));
-    if (!member) return c.json({ error: "空间不存在或没有权限。" }, 404);
+    if (!(await spaceAccess(database.db, spaceId, me))) return c.json({ error: "空间不存在或没有权限。" }, 404);
     return c.json(await spaceDashboard(database, spaceId, c.req.query("type") || undefined));
   });
 }

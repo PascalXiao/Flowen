@@ -1,7 +1,7 @@
 import type { Grantee, PermissionOp, TypePermissions, ViewLevel } from "@fp/db/schema";
 import type { ExpressionBuilder, Transaction } from "@rocicorp/zero";
 import { z } from "zod";
-import { requireAdmin, spaceMemberOf } from "./access.ts";
+import { requireAdmin, spaceMemberOf, spaceOpen } from "./access.ts";
 import { type Schema, zql } from "./schema.gen.ts";
 
 /*
@@ -57,7 +57,7 @@ export function itemVisible(userID: string) {
     and(
       // 删除的工作项在回收站里，其他地方都看不到
       cmp("deletedAt", "IS", null),
-      exists("space", (s) => s.whereExists("members", (m) => m.where("userId", userID))),
+      exists("space", (s) => s.where(spaceOpen(userID))),
       or(
         exists("space", (s) => s.whereExists("members", (m) => m.where("userId", userID).where("role", "admin"))),
         exists("type", (t) => t.where("viewBase", "all")),

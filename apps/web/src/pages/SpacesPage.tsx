@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useActiveSpace } from "@/components/AppShell";
 import { CreateSpaceDialog } from "@/components/CreateSpaceDialog";
+import { DeletedSpacesSection } from "@/components/SpaceTrash";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageBody, PageHeader } from "@/components/ui/page";
 
@@ -40,6 +41,7 @@ export function SpacesPage() {
             ))}
           </ul>
         )}
+        <DeletedSpacesSection />
       </PageBody>
     </>
   );

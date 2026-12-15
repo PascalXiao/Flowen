@@ -172,6 +172,12 @@ services:
   worker:
     <<: *app
     command: ["node", "apps/worker/src/main.ts"]
+    environment:
+      <<: *app-env
+      # 彻底删除到期的空间时连附件文件一起删，和 api 用同一个卷
+      FILES_DIR: /data/files
+    volumes:
+      - files:/data/files
     depends_on:
       migrate: { condition: service_completed_successfully }
       temporal-namespace: { condition: service_completed_successfully }

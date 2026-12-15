@@ -140,3 +140,10 @@ export async function setSpaceHome(tx: Transaction, args: SetSpaceHomeArgs, user
   }
   await tx.mutate.space.update({ id: args.spaceId, home: { cards: args.cards } });
 }
+
+/** 删除的空间在回收站里留多少天，到期后彻底删除。 */
+export const SPACE_TRASH_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 删除的空间什么时候彻底删除（毫秒时间戳）。 */
+export const spacePurgeAt = (deletedAt: number) => deletedAt + SPACE_TRASH_DAYS * DAY_MS;

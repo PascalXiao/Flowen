@@ -14,6 +14,7 @@ import { listStatsRoutes } from "./list-stats.ts";
 import { createOpenApiHandler, OPEN_API_PREFIX } from "./open-api.ts";
 import { importDemoTemplate } from "./seed/demo.ts";
 import { clientIp, spaceAdminRoutes } from "./space-admin.ts";
+import { spaceTrashRoutes } from "./space-trash.ts";
 import { tokenRoutes } from "./tokens.ts";
 import { createZeroHandlers } from "./zero/handlers.ts";
 
@@ -62,6 +63,7 @@ export function createApp({ database, auth, zero, blobs }: Services) {
       .route("/", dashboardRoutes(database, userID))
       .route("/", listStatsRoutes(database, userID))
       .route("/", spaceAdminRoutes(database, userID))
+      .route("/", spaceTrashRoutes(database, blobs, userID))
       // 开放接口给服务端调用，用令牌认证，不带 cookie，所以不需要 CORS 白名单
       .all(`${OPEN_API_PREFIX}/*`, async (c) => {
         const { matched, response } = await openApi.handle(c.req.raw, {
