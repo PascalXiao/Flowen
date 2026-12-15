@@ -1,7 +1,16 @@
 import { expect, type Page, test } from "@playwright/test";
-import { addMember, createSpace, openSettings, PASSWORD, registerColleague, signInOrgAdmin, signUp } from "./helpers";
+import {
+  addMember,
+  createSpace,
+  openSettings,
+  PASSWORD,
+  registerColleague,
+  screenshotBothThemes,
+  signInOrgAdmin,
+  signUp,
+} from "./helpers";
 
-async function deleteSpace(page: Page, space: string) {
+async function deleteSpace(page: Page, space: string, screenshot = false) {
   await openSettings(page, "空间信息");
   await page.getByRole("button", { name: "删除空间" }).click();
   const dialog = page.locator("[role=dialog][aria-modal=true]");
@@ -10,6 +19,7 @@ async function deleteSpace(page: Page, space: string) {
   await dialog.getByLabel(`输入空间名称「${space}」确认`).fill(space);
   await expect(confirm).toBeDisabled();
   await dialog.getByText("我已知悉删除空间的影响").click();
+  if (screenshot) await screenshotBothThemes(page, "space-delete-dialog");
   await confirm.click();
   await expect(page.getByRole("heading", { name: "我的空间" })).toBeVisible();
 }
@@ -26,10 +36,11 @@ test("space admins delete a space, undo it, and org admins purge it from the rec
   await addMember(page, `lin-trash-${suffix}@example.com`, "Lin");
 
   // 删除：要输入空间名并勾选已知悉；删除后只在「已删除的空间」里
-  await deleteSpace(page, space);
+  await deleteSpace(page, space, true);
   const deleted = page.getByRole("list", { name: "已删除的空间" });
   await expect(deleted.getByRole("listitem").filter({ hasText: space })).toContainText("30 天后彻底删除");
   await expect(page.getByRole("link", { name: space })).toHaveCount(1);
+  await screenshotBothThemes(page, "space-trash-my-spaces");
 
   // 成员看不到这个空间了
   const other = await browser.newContext();
@@ -45,6 +56,7 @@ test("space admins delete a space, undo it, and org admins purge it from the rec
   await deleted.getByRole("link", { name: space }).click();
   const banner = page.getByRole("region", { name: "空间已删除" });
   await expect(banner).toContainText("将彻底删除");
+  await screenshotBothThemes(page, "space-trash-banner");
   await banner.getByRole("button", { name: "撤销删除" }).click();
   await expect(banner).toHaveCount(0);
   await expect(lin.getByRole("link", { name: space })).toBeVisible();
@@ -60,9 +72,11 @@ test("space admins delete a space, undo it, and org admins purge it from the rec
     .getByRole("listitem")
     .filter({ hasText: space });
   await expect(pending).toContainText("Pascal 删除于");
+  await screenshotBothThemes(admin, "space-trash-admin");
   await pending.getByRole("button", { name: "彻底删除" }).click();
   await admin.locator("[data-popconfirm]").getByRole("button", { name: "彻底删除" }).click();
   await expect(pending).toHaveCount(0);
   await expect(admin.getByRole("list", { name: "已彻底删除的空间" })).toContainText(space);
+  await screenshotBothThemes(admin, "space-trash-admin-purged");
   await expect(page.getByRole("link", { name: space })).toHaveCount(0);
 });
