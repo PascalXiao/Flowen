@@ -44,7 +44,7 @@ test("metrics group people dimensions by the teams they belong to", async ({ pag
   await editor.getByLabel("图表名称").fill("开发团队分布");
   await choose(editor.getByLabel("数据来源"), { label: "项目" });
   await choose(editor.getByLabel("分组维度"), "role:开发");
-  const preview = editor.getByRole("figure", { name: "开发团队分布预览" });
+  const preview = editor.getByRole("region", { name: "预览" });
   await expect(preview).toContainText(lin);
   await choose(editor.getByLabel("统计到"), "team");
   await expect(preview).toContainText(`前端 ${suffix}`);
