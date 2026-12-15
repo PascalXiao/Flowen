@@ -196,6 +196,8 @@ export function selectByName(page: Page | Locator, name: string) {
  * 外观默认跟随系统，这里切换系统外观，拍完换回浅色。
  */
 export async function screenshotBothThemes(page: Page, name: string) {
+  // 轻提示几秒后自己消失，等它走了再拍，免得挡住页面顶部
+  await expect(page.locator("[data-fl-toast]")).toHaveCount(0, { timeout: 10_000 });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
