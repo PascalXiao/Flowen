@@ -51,8 +51,8 @@ test("role, node and schedule columns show who does what and how a work item is 
   await openSettings(page);
   await openTypeConfig(page, "项目");
   await typeTab(page, "列");
-  await page.getByRole("checkbox", { name: "显示列 角色：NPD" }).check();
-  await page.getByRole("checkbox", { name: "显示列 节点：立项提案" }).check();
+  await page.getByRole("checkbox", { name: "显示列 角色：产品经理" }).check();
+  await page.getByRole("checkbox", { name: "显示列 节点：版本提案" }).check();
   await page.getByRole("checkbox", { name: "显示列 延期" }).check();
   await page.getByRole("checkbox", { name: "显示列 预计完成" }).check();
   await page.getByRole("button", { name: "保存默认列" }).click();
@@ -63,7 +63,7 @@ test("role, node and schedule columns show who does what and how a work item is 
   await createItem(page, "面霜立项");
   await openItems(page, "项目");
   const grid = page.getByRole("grid");
-  for (const name of ["角色：NPD", "节点：立项提案", "延期", "预计完成"])
+  for (const name of ["角色：产品经理", "节点：版本提案", "延期", "预计完成"])
     await expect(grid.getByRole("columnheader", { name })).toBeVisible();
   const row = grid.getByRole("row").filter({ hasText: "面霜立项" });
   await expect(row).toContainText("进行中");

@@ -8,7 +8,7 @@ Flowen 是一个项目管理平台：工作项、节点流程、排期、自动�
 
 | 路径 | 内容 |
 | --- | --- |
-| `packages/engine` | 流程引擎：零依赖纯 TypeScript，服务端和浏览器共用。`src/samples/demo-flow.ts` 是一套虚构的 48 节点示例流程，演示页、示例模板导入和测试都用它 |
+| `packages/engine` | 流程引擎：零依赖纯 TypeScript，服务端和浏览器共用。`src/samples/example-flow.ts` 是一套虚构的 33 节点示例流程（App 版本发布），演示页、示例模板导入和测试都用它 |
 | `apps/web` | 前端：React 19 + Vite + Tailwind CSS v4 + Radix（自建组件）+ React Flow。界面规范见下面的“界面” |
 | `apps/api` | 后端：Node.js 24 + Hono。Better Auth 登录（`/api/auth/*`）、Zero 的查询和写入接口（`/api/zero/*`）、流程校验 |
 | `apps/worker` | Temporal worker（每个工作项一个事件流 workflow，按顺序处理事件）和 Outbox 中继 |

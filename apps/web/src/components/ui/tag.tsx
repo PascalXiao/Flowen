@@ -55,7 +55,7 @@ export function StatusTag({ status }: { status: string | null | undefined }) {
 
 /**
  * 分类用的颜色：只用不带含义的色。蓝（当前）、红（逾期）、黄（临期）、绿（完成）留给状态，
- * 阶段、选项这类分类不占用，免得「概念阶段」看着像快到期。
+ * 阶段、选项这类分类不占用，免得「探索阶段」看着像快到期。
  */
 export const CATEGORY_TONES: TagTone[] = ["neutral", "violet", "teal"];
 

@@ -41,8 +41,8 @@ const SCOPE_TAG = {
 /** 官方模板：内置的示例流程。 */
 const OFFICIAL: Card = {
   id: DEMO_TEMPLATE,
-  name: "新品开发（示例流程）",
-  description: `从概念、立项、开发到上市的标准新品开发流程，含 ${demoSample.demoFlow.nodes.length} 个节点、流程字段和角色。`,
+  name: "版本发布（示例流程）",
+  description: `App 新版本从提案、设计、开发到发布和运营的流程，含 ${demoSample.demoFlow.nodes.length} 个节点、流程字段和角色。`,
   scope: "official",
   author: null,
   summary: {

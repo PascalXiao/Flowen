@@ -38,23 +38,23 @@ const MODE_LABEL = {
 } as const;
 
 const TOGGLES: { field: string; label: string; on: string; off: string }[] = [
-  { field: F.needPhaseOut, label: "需要旧型号退市评估", on: "是", off: "否" },
-  { field: F.needLaunchPlan, label: "需要上市推广计划", on: "是", off: "否" },
-  { field: F.needResearch, label: "需要用户调研", on: "是", off: "否" },
-  { field: F.needVideo, label: "需要宣传视频", on: "是", off: "否" },
-  { field: F.needCert, label: "需要认证", on: "是", off: "否" },
-  { field: F.designFrozen, label: "设计已冻结", on: "Y", off: "N" },
-  { field: F.linkedModel, label: "已关联型号", on: "SKU-001", off: "" },
+  { field: F.needMigration, label: "需要数据迁移", on: "是", off: "否" },
+  { field: F.needCampaign, label: "需要市场活动", on: "是", off: "否" },
+  { field: F.needInterview, label: "需要用户访谈", on: "是", off: "否" },
+  { field: F.needVideo, label: "需要演示视频", on: "是", off: "否" },
+  { field: F.needCompliance, label: "需要合规审查", on: "是", off: "否" },
+  { field: F.featureFrozen, label: "功能已冻结", on: "Y", off: "N" },
+  { field: F.linkedRelease, label: "已关联版本号", on: "v2.0", off: "" },
 ];
 
 const INITIAL_FIELDS: Record<string, unknown> = {
-  [F.needPhaseOut]: "是",
-  [F.needLaunchPlan]: "否",
-  [F.needResearch]: "否",
+  [F.needMigration]: "是",
+  [F.needCampaign]: "否",
+  [F.needInterview]: "否",
   [F.needVideo]: "是",
-  [F.needCert]: "是",
-  [F.designFrozen]: "N",
-  [F.linkedModel]: "SKU-001",
+  [F.needCompliance]: "是",
+  [F.featureFrozen]: "N",
+  [F.linkedRelease]: "v2.0",
 };
 
 function describe(event: FlowEvent): string {

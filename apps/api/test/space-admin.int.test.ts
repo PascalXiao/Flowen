@@ -75,13 +75,13 @@ describe("org admins, space templates, copy space and the audit log", () => {
         typeId,
         name: "示例项目",
         fields: {
-          [F.needPhaseOut]: "是",
-          [F.needLaunchPlan]: "是",
-          [F.needResearch]: "否",
+          [F.needMigration]: "是",
+          [F.needCampaign]: "是",
+          [F.needInterview]: "否",
           [F.needVideo]: "是",
-          [F.needCert]: "是",
+          [F.needCompliance]: "是",
         },
-        roles: { NPD: [pm.userId], 开发: [dev.userId] },
+        roles: { 产品经理: [pm.userId], 技术负责人: [dev.userId] },
       },
       pm.userId,
     );
@@ -153,7 +153,7 @@ describe("org admins, space templates, copy space and the audit log", () => {
       .select()
       .from(schema.nodeInstance)
       .where(eq(schema.nodeInstance.workItemId, items[0]?.id ?? ""));
-    expect(nodes).toHaveLength(48);
+    expect(nodes).toHaveLength(33);
     expect(nodes.flatMap((n) => n.owners)).not.toContain(dev.userId);
     const members = await db.select().from(schema.spaceMember).where(eq(schema.spaceMember.spaceId, id));
     expect(members.map((m) => [m.userId, m.role])).toEqual([[pm.userId, "admin"]]);
@@ -403,11 +403,11 @@ describe("deleting a space and the space recycle bin", () => {
     const { typeId: typeB } = await importDemoTemplate(db, spaceB);
     const { F } = demoSample;
     const fields = {
-      [F.needPhaseOut]: "否",
-      [F.needLaunchPlan]: "否",
-      [F.needResearch]: "否",
+      [F.needMigration]: "否",
+      [F.needCampaign]: "否",
+      [F.needInterview]: "否",
       [F.needVideo]: "否",
-      [F.needCert]: "否",
+      [F.needCompliance]: "否",
     };
     itemA = randomUUID();
     itemB = randomUUID();

@@ -56,14 +56,14 @@ test("relate work items across two spaces and keep a link rule in the other spac
   await openSettings(page, "空间关联");
   await page.getByRole("button", { name: "新建规则" }).click();
   const dialog = page.locator("[role=dialog][aria-modal=true]");
-  await dialog.getByRole("textbox", { name: "规则名称" }).fill("立项提案排期同步");
+  await dialog.getByRole("textbox", { name: "规则名称" }).fill("版本提案排期同步");
   await choose(dialog.getByRole("combobox", { name: /^关联/ }), { label: `研发 ${suffix} / 项目 → 项目（关联SKU）` });
   await choose(dialog.getByRole("combobox", { name: "规则类型" }), { label: "排期同步" });
-  await choose(dialog.getByRole("combobox", { name: "源节点" }), { label: "立项提案" });
-  await choose(dialog.getByRole("combobox", { name: "目标节点" }), { label: "立项提案" });
+  await choose(dialog.getByRole("combobox", { name: "源节点" }), { label: "版本提案" });
+  await choose(dialog.getByRole("combobox", { name: "目标节点" }), { label: "版本提案" });
   await dialog.getByRole("button", { name: "确定" }).click();
   await expect(
-    page.getByRole("table", { name: "联动规则" }).getByRole("row", { name: "立项提案排期同步" }),
+    page.getByRole("table", { name: "联动规则" }).getByRole("row", { name: "版本提案排期同步" }),
   ).toContainText(`研发 ${suffix} / 项目 →（关联SKU）→ 项目`);
 
   // 层级可以沿跨空间关联走进 SKU 空间：研发空间的项目 →（关联SKU）→ SKU 空间的项目

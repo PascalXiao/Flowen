@@ -81,11 +81,11 @@ test("board swimlanes by role and extra fields on cards", async ({ page }) => {
 
   // 卡片上加字段
   await page.getByRole("button", { name: "卡片字段" }).click();
-  await page.getByRole("group", { name: "卡片字段" }).getByRole("checkbox", { name: "是否需要认证" }).check();
-  await expect(lane("Lin").getByRole("listitem", { name: "新品 L1" })).toContainText("是否需要认证");
+  await page.getByRole("group", { name: "卡片字段" }).getByRole("checkbox", { name: "是否需要合规审查" }).check();
+  await expect(lane("Lin").getByRole("listitem", { name: "新品 L1" })).toContainText("是否需要合规审查");
 
   // 设置记在本机：刷新后还在
   await page.reload();
   await page.getByRole("tab", { name: "看板" }).click();
-  await expect(lane("Lin").getByRole("listitem", { name: "新品 L1" })).toContainText("是否需要认证");
+  await expect(lane("Lin").getByRole("listitem", { name: "新品 L1" })).toContainText("是否需要合规审查");
 });

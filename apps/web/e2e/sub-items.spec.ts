@@ -14,14 +14,14 @@ test("a sub-item-driven node completes once its sub-items are done", async ({ pa
   const suffix = `${Date.now()}`;
   await demoSpace(page, "Pascal", `sub-items-${suffix}@example.com`, `子工作项 ${suffix}`);
 
-  // 新品走到“需求评审”：它由子工作项驱动
+  // 新品走到“范围评审”：它由子工作项驱动
   await createItem(page, "新品 S");
   const panel = page.getByRole("main");
-  await panel.getByLabel("关联型号").fill("SKU-S");
-  await panel.getByLabel("关联型号").blur();
-  await panel.getByRole("region", { name: "立项提案" }).getByRole("button", { name: "确认完成" }).click();
-  await panel.getByRole("region", { name: "财务分析（立项）" }).getByRole("button", { name: "确认完成" }).click();
-  const review = panel.getByRole("region", { name: "需求评审" });
+  await panel.getByLabel("关联版本号").fill("v3.0");
+  await panel.getByLabel("关联版本号").blur();
+  await panel.getByRole("region", { name: "版本提案" }).getByRole("button", { name: "确认完成" }).click();
+  await panel.getByRole("region", { name: "预算评估" }).getByRole("button", { name: "确认完成" }).click();
+  const review = panel.getByRole("region", { name: "范围评审" });
   await expect(review).toContainText("还没有子工作项");
 
   // 配一个只有一个节点的“任务”类型，用来做子工作项
@@ -46,20 +46,20 @@ test("a sub-item-driven node completes once its sub-items are done", async ({ pa
   await openItems(page);
   await page.getByRole("link", { name: "新品 S" }).click();
 
-  // 在需求评审下建子工作项
+  // 在范围评审下建子工作项
   await choose(review.getByLabel("子工作项类型"), { label: "任务" });
   await review.getByLabel("子工作项名称").fill("包材打样");
   await review.getByRole("button", { name: "新建" }).click();
-  const children = review.getByRole("list", { name: "需求评审的子工作项" });
+  const children = review.getByRole("list", { name: "范围评审的子工作项" });
   await expect(children.getByRole("listitem")).toHaveText(["包材打样进行中"]);
 
-  // 子工作项完成后，worker 自动完成需求评审，流程走到下一个节点
+  // 子工作项完成后，worker 自动完成范围评审，流程走到下一个节点
   await children.getByRole("link", { name: "包材打样" }).click();
   await expect(page.getByRole("heading", { name: "包材打样" })).toBeVisible();
   await panel.getByRole("region", { name: "处理" }).getByRole("button", { name: "确认完成" }).click();
   await expect(page.locator("header")).toContainText("已完成");
   await page.getByRole("link", { name: "上级工作项：新品 S" }).click();
-  await expect(panel.getByRole("region", { name: "量产预排期" })).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByRole("region", { name: "技术方案" })).toBeVisible({ timeout: 30_000 });
   await expect(review).toHaveCount(0);
 
   // 树形视图按子工作项分层：包材打样挂在新品 S 下面

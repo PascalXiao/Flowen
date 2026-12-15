@@ -552,7 +552,7 @@ function Editor({ template, type }: { template: Template; type: TypeConfig }) {
                   <div className="flex items-center gap-2">
                     <Input
                       aria-label="分组名称"
-                      placeholder="分组名称，如：概念阶段"
+                      placeholder="分组名称，如：设计阶段"
                       value={groupName}
                       onChange={(e) => setGroupName(e.target.value)}
                     />

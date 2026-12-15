@@ -11,9 +11,9 @@ test("a holiday in the space calendar re-plans its work items", async ({ page })
   const today = dayInTimeZone(Date.now(), "Asia/Shanghai");
   const firstDay = new WorkCalendar().onOrAfter(today);
   await page.getByRole("region", { name: "流程" }).getByRole("tab", { name: "甘特图" }).click();
-  await expect(startOf("立项提案")).toHaveValue(dayToIso(firstDay));
+  await expect(startOf("版本提案")).toHaveValue(dayToIso(firstDay));
 
-  // 把立项提案开始的那天设成假期
+  // 把版本提案开始的那天设成假期
   await openSettings(page, "空间信息");
   await page.getByLabel("日历日期").fill(dayToIso(firstDay));
   await choose(page.getByLabel("这天"), "放假");
@@ -25,7 +25,7 @@ test("a holiday in the space calendar re-plans its work items", async ({ page })
   await page.getByRole("link", { name: "新品 D" }).click();
   await page.getByRole("region", { name: "流程" }).getByRole("tab", { name: "甘特图" }).click();
   const withHoliday = new WorkCalendar({ holidays: [firstDay] });
-  await expect(startOf("立项提案")).toHaveValue(dayToIso(withHoliday.onOrAfter(firstDay + 1)));
+  await expect(startOf("版本提案")).toHaveValue(dayToIso(withHoliday.onOrAfter(firstDay + 1)));
 
   // 移除假期，排期恢复
   await openSettings(page, "空间信息");
@@ -34,5 +34,5 @@ test("a holiday in the space calendar re-plans its work items", async ({ page })
   await openItems(page);
   await page.getByRole("link", { name: "新品 D" }).click();
   await page.getByRole("region", { name: "流程" }).getByRole("tab", { name: "甘特图" }).click();
-  await expect(startOf("立项提案")).toHaveValue(dayToIso(firstDay));
+  await expect(startOf("版本提案")).toHaveValue(dayToIso(firstDay));
 });

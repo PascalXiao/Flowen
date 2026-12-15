@@ -12,7 +12,7 @@ import { Tag } from "@/components/ui/tag";
 import { api, postJson } from "@/lib/api";
 import { cn, newId } from "@/lib/utils";
 
-/** 官方模板：内置的示例流程（新品开发「项目」），建空白空间后导入。 */
+/** 官方模板：内置的示例流程（版本发布「项目」），建空白空间后导入。 */
 export const DEMO_TEMPLATE = "official:demo";
 
 type Mode = "blank" | "template" | "copy";
@@ -101,9 +101,9 @@ export function CreateSpaceDialog({
   const choices = [
     {
       id: DEMO_TEMPLATE,
-      name: "新品开发（示例流程）",
+      name: "版本发布（示例流程）",
       scope: "官方模板",
-      description: "工作项类型「项目」：48 个节点的标准新品开发流程、字段和角色。",
+      description: "工作项类型「项目」：33 个节点的 App 版本发布流程、字段和角色。",
     },
     ...templates.map((t) => ({
       id: t.id,
