@@ -163,6 +163,8 @@ import {
   setBusinessLinesArgs,
   setCalendarArgs,
   setSpaceCalendar,
+  setSpaceHome,
+  setSpaceHomeArgs,
 } from "./spaces.ts";
 import { transitionArgs, transitionStatus } from "./status.ts";
 import { createNodeSubItem, createNodeSubItemArgs, createSubItem, createSubItemArgs } from "./subitems.ts";
@@ -329,6 +331,8 @@ export const mutators = defineMutators({
       await tx.mutate.spaceMember.insert({ spaceId: args.id, userId: ctx.userID, role: "admin" });
     }),
     rename: defineMutator(renameSpaceArgs, ({ tx, args, ctx }) => renameSpace(tx, args, ctx.userID)),
+    /** 保存空间主页的卡片。 */
+    setHome: defineMutator(setSpaceHomeArgs, ({ tx, args, ctx }) => setSpaceHome(tx, args, ctx.userID)),
     setCalendar: defineMutator(setCalendarArgs, async ({ tx, args, ctx }) => {
       await setSpaceCalendar(tx, args, ctx.userID);
     }),

@@ -285,3 +285,78 @@ describe("teams", () => {
     expect(rows).toEqual([]);
   });
 });
+
+describe("space home page", () => {
+  const source = randomUUID();
+  let pm: User;
+  let dev: User;
+
+  beforeAll(async () => {
+    pm = await signUp(`home-pm-${source}@example.com`);
+    dev = await signUp(`home-dev-${source}@example.com`);
+    await services.zero.run("space.create", { id: source, name: "主页" }, pm.userId);
+    await services.database.db.insert(schema.spaceMember).values({ spaceId: source, userId: dev.userId });
+  });
+
+  it("saves the space home page for everyone; a copy keeps the cards whose view or chart came along", async () => {
+    const run = (name: string, args: unknown, user: User) => services.zero.run(name, args, user.userId);
+    const publicView = randomUUID();
+    const personalView = randomUUID();
+    const chart = randomUUID();
+    await run("view.create", { id: publicView, spaceId: source, name: "首页视图", filter: {} }, pm);
+    await run(
+      "view.create",
+      { id: personalView, spaceId: source, name: "我的草稿", filter: {}, visibility: "personal" },
+      pm,
+    );
+    await run(
+      "chart.create",
+      { id: chart, spaceId: source, name: "数量", filter: {}, config: { kind: "indicator", metric: { agg: "count" } } },
+      pm,
+    );
+    const description = {
+      id: "d",
+      kind: "description",
+      title: "",
+      text: "新品项目都在这里",
+      showAdmins: true,
+      wide: true,
+    };
+    const cards = [
+      description,
+      { id: "v", kind: "view", viewId: publicView, wide: true },
+      { id: "s", kind: "schedule", wide: false },
+      { id: "c", kind: "chart", chartId: chart, wide: false },
+    ];
+    await expect(run("space.setHome", { spaceId: source, cards }, dev)).rejects.toThrow("只有空间管理员");
+    await expect(
+      run(
+        "space.setHome",
+        { spaceId: source, cards: [{ id: "v", kind: "view", viewId: personalView, wide: true }] },
+        pm,
+      ),
+    ).rejects.toThrow("个人视图");
+    await expect(
+      run("space.setHome", { spaceId: source, cards: [{ id: "c", kind: "chart", chartId: "nope", wide: true }] }, pm),
+    ).rejects.toThrow("图表不存在");
+    await expect(run("space.setHome", { spaceId: source, cards: [description, description] }, pm)).rejects.toThrow(
+      "重复",
+    );
+    await run("space.setHome", { spaceId: source, cards }, pm);
+    const { db } = services.database;
+    const [saved] = await db.select().from(schema.space).where(eq(schema.space.id, source));
+    expect(saved?.home).toEqual({ cards });
+
+    // 复制空间不带图表：图表卡片去掉，视图卡片指向副本里的视图
+    const res = await post(`/api/spaces/${source}/copy`, pm, { name: "主页副本", charts: false });
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    const [copy] = await db.select().from(schema.space).where(eq(schema.space.id, id));
+    const views = await db.select().from(schema.savedView).where(eq(schema.savedView.spaceId, id));
+    const copiedView = views.find((v) => v.name === "首页视图");
+    expect(copiedView?.id).not.toBe(publicView);
+    expect(copy?.home).toEqual({
+      cards: [description, { id: "v", kind: "view", viewId: copiedView?.id, wide: true }, cards[2]],
+    });
+  });
+});

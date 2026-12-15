@@ -99,3 +99,44 @@ export async function renameSpace(tx: Transaction, args: z.output<typeof renameS
   await requireAdmin(tx, args.spaceId, userID, "只有空间管理员可以修改空间信息。");
   await tx.mutate.space.update({ id: args.spaceId, name: args.name });
 }
+
+const homeCard = z.discriminatedUnion("kind", [
+  z.object({
+    id: z.string().min(1).max(64),
+    kind: z.literal("description"),
+    title: z.string().trim().max(60),
+    text: z.string().max(5000),
+    showAdmins: z.boolean(),
+    wide: z.boolean(),
+  }),
+  z.object({ id: z.string().min(1).max(64), kind: z.literal("view"), viewId: z.string().min(1), wide: z.boolean() }),
+  z.object({ id: z.string().min(1).max(64), kind: z.literal("schedule"), wide: z.boolean() }),
+  z.object({ id: z.string().min(1).max(64), kind: z.literal("chart"), chartId: z.string().min(1), wide: z.boolean() }),
+]);
+export const setSpaceHomeArgs = z.object({ spaceId: z.string(), cards: z.array(homeCard).max(30) });
+/** 空间主页上的一张卡片（和 db 的 SpaceHomeCard 一致）。 */
+export type HomeCard = z.output<typeof homeCard>;
+export type SetSpaceHomeArgs = z.output<typeof setSpaceHomeArgs>;
+
+/**
+ * 保存空间主页的卡片（顺序就是数组顺序），所有成员看到的都是这一份。只有空间管理员可以改。
+ * 视图卡片只能放本空间的公共视图（个人视图别人看不到），图表卡片只能放本空间的图表。
+ */
+export async function setSpaceHome(tx: Transaction, args: SetSpaceHomeArgs, userID: string) {
+  await requireAdmin(tx, args.spaceId, userID, "只有空间管理员可以编辑空间主页。");
+  const ids = new Set<string>();
+  for (const card of args.cards) {
+    if (ids.has(card.id)) throw new Error("卡片 id 重复。");
+    ids.add(card.id);
+    if (card.kind === "view") {
+      const view = await tx.run(zql.savedView.where("id", card.viewId).where("spaceId", args.spaceId).one());
+      if (!view) throw new Error("视图不存在或已被删除。");
+      if (view.visibility !== "public") throw new Error(`「${view.name}」是个人视图，主页只能放公共视图。`);
+    }
+    if (card.kind === "chart") {
+      const chart = await tx.run(zql.metricChart.where("id", card.chartId).where("spaceId", args.spaceId).one());
+      if (!chart) throw new Error("图表不存在或已被删除。");
+    }
+  }
+  await tx.mutate.space.update({ id: args.spaceId, home: { cards: args.cards } });
+}

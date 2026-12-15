@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { schema, type Tx } from "@fp/db";
-import type { SpaceTemplateIncludes, SpaceTemplateSummary } from "@fp/db/schema";
+import type { SpaceHome, SpaceTemplateIncludes, SpaceTemplateSummary } from "@fp/db/schema";
 import { and, asc, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 
@@ -55,7 +55,8 @@ export interface SpaceSnapshot {
   version: 1;
   /** 快照来自哪个空间（应用时用来认出 id 里嵌着的空间 id）。 */
   spaceId: string;
-  space: { name: string; timezone: string; calendar: unknown };
+  /** home：空间主页的卡片，早先存的模板里没有。 */
+  space: { name: string; timezone: string; calendar: unknown; home?: SpaceHome | null };
   includes: SpaceTemplateIncludes & { members: boolean };
   tables: Partial<Record<TableKey, Row[]>>;
 }
@@ -157,7 +158,7 @@ export async function snapshotSpace(db: Tx, spaceId: string, options: SnapshotOp
     JSON.stringify({
       version: 1,
       spaceId,
-      space: { name: space.name, timezone: space.timezone, calendar: space.calendar },
+      space: { name: space.name, timezone: space.timezone, calendar: space.calendar, home: space.home },
       includes: { views: options.views, charts: options.charts, items: options.items, members: !!options.members },
       tables: t,
     }),
@@ -190,7 +191,10 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * 给快照里的每一行换新 id，所有引用跟着换（JSON 里的也换）。
  * UUID 按表查换；id 里嵌着原空间 id 的（如示例模板的「<空间>/project」）把空间 id 换掉；其余的整串替换。
  */
-function remapIds(snapshot: SpaceSnapshot, newSpaceId: string): Partial<Record<TableKey, Row[]>> {
+function remapIds(
+  snapshot: SpaceSnapshot,
+  newSpaceId: string,
+): { tables: Partial<Record<TableKey, Row[]>>; home: SpaceHome | null } {
   const map = new Map<string, string>([[snapshot.spaceId, newSpaceId]]);
   const others: string[] = [];
   for (const rows of Object.values(snapshot.tables))
@@ -204,7 +208,8 @@ function remapIds(snapshot: SpaceSnapshot, newSpaceId: string): Partial<Record<T
         others.push(id);
       }
     }
-  let text = JSON.stringify(snapshot.tables);
+  // 主页卡片引用的视图、图表跟着表一起换 id
+  let text = JSON.stringify({ tables: snapshot.tables, home: snapshot.space.home ?? null });
   if (others.length) {
     const re = new RegExp(
       others
@@ -218,7 +223,19 @@ function remapIds(snapshot: SpaceSnapshot, newSpaceId: string): Partial<Record<T
   text = text.replace(UUID, (m) => map.get(m) ?? m);
   // 嵌着原空间 id 的复合 id：空间 id 是 UUID 时上一步已经换了；不是 UUID 时在这里换
   if (!/^[0-9a-f-]{36}$/.test(snapshot.spaceId)) text = text.split(snapshot.spaceId).join(newSpaceId);
-  return JSON.parse(text) as Partial<Record<TableKey, Row[]>>;
+  return JSON.parse(text) as { tables: Partial<Record<TableKey, Row[]>>; home: SpaceHome | null };
+}
+
+/** 主页卡片里引用的视图、图表没带过来的，去掉这张卡片。 */
+function homeFor(home: SpaceHome | null, tables: Partial<Record<TableKey, Row[]>>): SpaceHome | null {
+  if (!home) return null;
+  const views = new Set((tables.savedView ?? []).map((v) => v.id));
+  const charts = new Set((tables.metricChart ?? []).map((c) => c.id));
+  return {
+    cards: home.cards.filter(
+      (c) => (c.kind !== "view" || views.has(c.viewId)) && (c.kind !== "chart" || charts.has(c.chartId)),
+    ),
+  };
 }
 
 const DROP = Symbol("drop");
@@ -252,7 +269,7 @@ export async function applySpaceSnapshot(
   target: { spaceId: string; name: string; actor: string },
 ): Promise<string> {
   if (snapshot.version !== 1) throw new Error("模板版本不支持。");
-  const tables = remapIds(snapshot, target.spaceId);
+  const { tables, home } = remapIds(snapshot, target.spaceId);
   const members = new Set([target.actor, ...(tables.spaceMember ?? []).map((m) => m.userId as string)]);
   const allUsers = await db.select({ id: schema.user.id }).from(schema.user);
   const removed = new Set(allUsers.map((u) => u.id).filter((id) => !members.has(id)));
@@ -262,6 +279,7 @@ export async function applySpaceSnapshot(
     name: target.name,
     timezone: snapshot.space.timezone,
     calendar: snapshot.space.calendar as never,
+    home: homeFor(home, tables),
   });
   await db.insert(schema.spaceMember).values({ spaceId: target.spaceId, userId: target.actor, role: "admin" });
 

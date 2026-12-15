@@ -7,6 +7,7 @@ import { AdminPage } from "@/pages/AdminPage";
 import { AdvancedConfigPage } from "@/pages/AdvancedConfigPage";
 import { ApiTokensPage } from "@/pages/ApiTokensPage";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { MetricsPage } from "@/pages/MetricsPage";
 import { MyWorkPage } from "@/pages/MyWorkPage";
@@ -48,7 +49,8 @@ const spacesRoute = createRoute({ getParentRoute: () => appRoute, path: "/", com
 
 /*
  * 空间里的页面按这样的结构：
- *   /spaces/:space/overview                         仪表盘（空间首页）
+ *   /spaces/:space/home                             空间主页（进空间时的默认页）
+ *   /spaces/:space/overview                         仪表盘
  *   /spaces/:space/:type                            工作项主页（工作项列表 / 视图列表），?item= 在抽屉里打开一条
  *   /spaces/:space/:type/detail/:item               一条工作项的完整详情页
  *   /spaces/:space/setting/:tab                     空间配置（空间信息、工作项、权限、关联、自动化）
@@ -62,8 +64,13 @@ const spaceIndexRoute = createRoute({
 });
 function SpaceIndex() {
   const { spaceId } = spaceIndexRoute.useParams();
-  return <Navigate to="/spaces/$spaceId/overview" params={{ spaceId }} replace />;
+  return <Navigate to="/spaces/$spaceId/home" params={{ spaceId }} replace />;
 }
+const homeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/spaces/$spaceId/home",
+  component: HomePage,
+});
 const dashboardRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/spaces/$spaceId/overview",
@@ -166,6 +173,7 @@ const routeTree = rootRoute.addChildren([
     adminIndexRoute,
     adminRoute,
     spaceIndexRoute,
+    homeRoute,
     dashboardRoute,
     metricsRoute,
     scheduleRoute,

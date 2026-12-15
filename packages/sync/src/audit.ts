@@ -27,6 +27,7 @@ export const AUDIT_ACTIONS: Record<string, readonly [AuditCategory, string]> = {
   "space.rename": ["space", "修改空间名称"],
   "space.setCalendar": ["space", "修改工作日历"],
   "space.setBusinessLines": ["space", "修改业务线"],
+  "space.setHome": ["space", "编辑空间主页"],
   "space.importDemo": ["space", "导入示例模板"],
   // 成员与权限
   "space.addMember": ["member", "添加成员"],

@@ -330,13 +330,13 @@ describe("workItem.create with 示例流程", () => {
     // 立项提案手动定到 12 月，后面的财务分析跟着顺延到它之后的第一个工作日
     await services.zero.run(
       "node.setPlan",
-      { workItemId: id, nodeKey: "doing", start: "2026-12-01", end: "2026-12-04" },
+      { workItemId: id, nodeKey: "doing", start: "2037-12-01", end: "2037-12-04" },
       npd.userId,
     );
     now = await reload(id);
     expect(now.node("doing")).toMatchObject({ plannedPinned: true });
-    expect(day(now.node("doing")?.plannedEnd)).toBe("2026-12-04");
-    expect(day(now.node("state_51")?.plannedStart)).toBe("2026-12-07"); // 12-04 是周五
+    expect(day(now.node("doing")?.plannedEnd)).toBe("2037-12-04");
+    expect(day(now.node("state_51")?.plannedStart)).toBe("2037-12-07"); // 12-04 是周五
     expect(now.events.at(-1)).toMatchObject({ kind: "nodePlanChanged", payload: { node: "doing" } });
 
     // 取消手动日期，回到自动排期
@@ -353,7 +353,7 @@ describe("workItem.create with 示例流程", () => {
     await expect(
       services.zero.run(
         "node.setPlan",
-        { workItemId: id, nodeKey: "doing", start: "2026-12-01", end: "2026-12-02" },
+        { workItemId: id, nodeKey: "doing", start: "2037-12-01", end: "2037-12-02" },
         outsider.userId,
       ),
     ).rejects.toThrow("负责人");
@@ -364,22 +364,22 @@ describe("workItem.create with 示例流程", () => {
     const day = (ms: Date | null | undefined) => (ms ? ms.toISOString().slice(0, 10) : null);
     await services.zero.run(
       "node.setPlan",
-      { workItemId: id, nodeKey: "doing", start: "2026-12-01", end: "2026-12-04" },
+      { workItemId: id, nodeKey: "doing", start: "2037-12-01", end: "2037-12-04" },
       npd.userId,
     );
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2026-12-07");
+    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-07");
 
     // 12-07（周一）放假：财务分析顺延到 12-08
     const setCalendar = (holidays: string[], extraWorkdays: string[], userId = npd.userId) =>
       services.zero.run("space.setCalendar", { spaceId, holidays, extraWorkdays }, userId);
-    await setCalendar(["2026-12-07"], []);
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2026-12-08");
+    await setCalendar(["2037-12-07"], []);
+    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-08");
     // 12-05（周六）调休上班：财务分析提前到 12-05
-    await setCalendar(["2026-12-07"], ["2026-12-05"]);
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2026-12-05");
+    await setCalendar(["2037-12-07"], ["2037-12-05"]);
+    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-05");
 
     const [space] = await services.database.db.select().from(schema.space).where(eq(schema.space.id, spaceId));
-    expect(space?.calendar).toEqual({ holidays: ["2026-12-07"], extraWorkdays: ["2026-12-05"] });
+    expect(space?.calendar).toEqual({ holidays: ["2037-12-07"], extraWorkdays: ["2037-12-05"] });
     const events = await services.database.db
       .select()
       .from(schema.eventLog)
@@ -388,9 +388,9 @@ describe("workItem.create with 示例流程", () => {
     expect(events.at(-1)).toMatchObject({ kind: "calendarChanged", workItemId: null });
 
     await expect(setCalendar([], [], finance.userId)).rejects.toThrow("管理员");
-    await expect(setCalendar(["2026-12-05"], ["2026-12-05"])).rejects.toThrow("既放假又调休");
+    await expect(setCalendar(["2037-12-05"], ["2037-12-05"])).rejects.toThrow("既放假又调休");
     await setCalendar([], []);
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2026-12-07");
+    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-07");
   });
 
   it("re-evaluates node visibility when a switch field changes", async () => {
