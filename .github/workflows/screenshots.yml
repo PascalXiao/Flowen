@@ -1,0 +1,42 @@
+# 临时分支用：跑空间主页、空间回收站的端到端测试，把截图提交回这个分支。不合并。
+name: Screenshots
+
+on:
+  push:
+    branches: [ci-screenshots]
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    env:
+      ZERO_API_ORIGIN: http://api:3000
+      AUTH_RATE_LIMIT: "off"
+      ORG_ADMIN_EMAILS: org-admin@e2e.flowen.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @fp/web exec playwright install --with-deps chromium
+      - name: Start the full stack
+        run: |
+          docker compose --profile app build
+          docker compose --profile app up -d
+          for url in http://localhost:3000/api/auth/get-session http://localhost:4848/; do
+            timeout 180 sh -c "until curl -s -o /dev/null $url; do sleep 2; done"
+          done
+      - run: pnpm --filter @fp/web exec playwright test e2e/org-sync.spec.ts
+      - name: Commit screenshots
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f apps/web/screenshots
+          git commit -m "screenshots" || exit 0
+          git push origin HEAD:ci-screenshots
