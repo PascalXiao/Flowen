@@ -100,6 +100,19 @@ export async function renameSpace(tx: Transaction, args: z.output<typeof renameS
   await tx.mutate.space.update({ id: args.spaceId, name: args.name });
 }
 
+export const setJoinApproversArgs = z.object({ spaceId: z.string(), userIds: z.array(z.string()).max(50) });
+
+/**
+ * 设置加入申请的审批人。只有空间管理员可以；审批人必须是空间成员。
+ * 清空后空间外的人不能自助申请，只能由管理员添加。
+ */
+export async function setJoinApprovers(tx: Transaction, args: z.output<typeof setJoinApproversArgs>, userID: string) {
+  await requireAdmin(tx, args.spaceId, userID, "只有空间管理员可以设置审批人。");
+  const userIds = [...new Set(args.userIds)];
+  await assertSpaceMembers(tx, args.spaceId, userIds, "审批人必须是空间成员。");
+  await tx.mutate.space.update({ id: args.spaceId, joinApprovers: userIds });
+}
+
 const homeCard = z.discriminatedUnion("kind", [
   z.object({
     id: z.string().min(1).max(64),

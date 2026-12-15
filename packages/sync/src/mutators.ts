@@ -162,6 +162,8 @@ import {
   setBusinessLines,
   setBusinessLinesArgs,
   setCalendarArgs,
+  setJoinApprovers,
+  setJoinApproversArgs,
   setSpaceCalendar,
   setSpaceHome,
   setSpaceHomeArgs,
@@ -326,6 +328,8 @@ export const mutators = defineMutators({
         name: args.name,
         timezone: "Asia/Shanghai",
         calendar: { holidays: [], extraWorkdays: [] },
+        // 加入申请默认由创建人审批
+        joinApprovers: [ctx.userID],
         createdAt: now,
       });
       await tx.mutate.spaceMember.insert({ spaceId: args.id, userId: ctx.userID, role: "admin" });
@@ -333,6 +337,10 @@ export const mutators = defineMutators({
     rename: defineMutator(renameSpaceArgs, ({ tx, args, ctx }) => renameSpace(tx, args, ctx.userID)),
     /** 保存空间主页的卡片。 */
     setHome: defineMutator(setSpaceHomeArgs, ({ tx, args, ctx }) => setSpaceHome(tx, args, ctx.userID)),
+    /** 设置加入申请的审批人。 */
+    setJoinApprovers: defineMutator(setJoinApproversArgs, ({ tx, args, ctx }) =>
+      setJoinApprovers(tx, args, ctx.userID),
+    ),
     setCalendar: defineMutator(setCalendarArgs, async ({ tx, args, ctx }) => {
       await setSpaceCalendar(tx, args, ctx.userID);
     }),

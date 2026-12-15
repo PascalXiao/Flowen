@@ -151,6 +151,11 @@ export const space = pgTable("space", {
    */
   deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
   deletedBy: text("deleted_by").references(() => user.id),
+  /**
+   * 加入申请的审批人（用户 id）：空间外的人打开空间链接时可以申请加入，由这些人同意或拒绝。
+   * 新建空间时是创建人；为空时不能自助申请，只能由管理员添加。
+   */
+  joinApprovers: jsonb("join_approvers").$type<string[]>().notNull().default([]),
   createdAt: createdAt(),
 });
 
@@ -175,6 +180,34 @@ export const businessLine = pgTable(
 );
 
 export type SpaceRole = "admin" | "member" | "guest";
+
+export type JoinRequestStatus = "pending" | "approved" | "rejected" | "superseded";
+
+/**
+ * 加入空间的申请。没有空间权限的人打开空间链接，填理由提交；审批人同意后成为空间成员（成员角色）。
+ * 还没处理时再次申请，旧的变成 superseded，新的生效。拒绝后可以再申请。
+ */
+export const spaceJoinRequest = pgTable(
+  "space_join_request",
+  {
+    id: text("id").primaryKey(),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => space.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    status: text("status").$type<JoinRequestStatus>().notNull().default("pending"),
+    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true, mode: "date" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("space_join_request_space").on(t.spaceId, t.status),
+    index("space_join_request_user").on(t.userId, t.spaceId),
+  ],
+);
 
 export const spaceMember = pgTable(
   "space_member",
@@ -1128,7 +1161,15 @@ export const notification = pgTable(
     workItemId: text("work_item_id").references(() => workItem.id, { onDelete: "cascade" }),
     kind: text("kind")
       .$type<
-        "mentioned" | "nodeAssigned" | "nodeCompleted" | "taskAssigned" | "automation" | "nudge" | "replied" | "space"
+        | "mentioned"
+        | "nodeAssigned"
+        | "nodeCompleted"
+        | "taskAssigned"
+        | "automation"
+        | "nudge"
+        | "replied"
+        | "space"
+        | "joinRequest"
       >()
       .notNull(),
     /** 列表里显示的一句话，生成时写好，避免前端再拼。 */

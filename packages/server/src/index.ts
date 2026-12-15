@@ -35,6 +35,19 @@ export function runServerMutator(
 }
 export { notify } from "./notifications.ts";
 export {
+  activeApprovers,
+  canDecideJoin,
+  decideJoin,
+  JOIN_REASON_MAX,
+  JoinError,
+  type JoinRequestRow,
+  type JoinStatus,
+  joinRequestSpace,
+  joinRequests,
+  joinStatus,
+  requestJoin,
+} from "./space-join.ts";
+export {
   deleteSpace,
   purgeAt,
   purgeExpiredSpaces,
