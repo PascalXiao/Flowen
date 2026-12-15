@@ -28,9 +28,9 @@ export async function importDemoTemplate(db: Db, spaceId: string): Promise<{ typ
         typeId,
         key,
         name: key,
-        // 关联 SKU 先按文本记录 SKU 编号
-        dataType: key === F.linkedModel || key === F.designFrozen ? ("text" as const) : ("select" as const),
-        options: key === F.linkedModel || key === F.designFrozen ? null : yesNo,
+        // 关联版本号先按文本记录
+        dataType: key === F.linkedRelease || key === F.featureFrozen ? ("text" as const) : ("select" as const),
+        options: key === F.linkedRelease || key === F.featureFrozen ? null : yesNo,
         sort,
       })),
     );

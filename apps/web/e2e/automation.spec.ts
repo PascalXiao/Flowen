@@ -5,24 +5,24 @@ test("an automation rule fills a field on new work items through the Temporal wo
   const suffix = `${Date.now()}`;
   await demoSpace(page, "Pascal", `automation-${suffix}@example.com`, `自动化 ${suffix}`);
 
-  // 新建规则：工作项创建后，把“关联型号”填成 SKU-AUTO
+  // 新建规则：工作项创建后，把“关联版本号”填成 v-auto
   await openAutomations(page);
   await expect(page.getByText("还没有自动化规则。")).toBeVisible();
-  await page.getByLabel("规则名称").fill("创建后填 SKU");
+  await page.getByLabel("规则名称").fill("创建后填版本号");
   await choose(page.getByLabel("触发时机"), "工作项创建后");
   await page.getByRole("button", { name: "添加动作" }).click();
   const action = page.getByRole("group", { name: "动作 1" });
   await choose(action.getByLabel("动作类型"), "修改字段");
-  await choose(action.getByRole("combobox", { name: "字段", exact: true }), "关联型号");
-  await action.getByLabel("设为").fill("SKU-AUTO");
+  await choose(action.getByRole("combobox", { name: "字段", exact: true }), "关联版本号");
+  await action.getByLabel("设为").fill("v-auto");
   await page.getByRole("button", { name: "保存规则" }).click();
-  const rule = page.getByRole("region", { name: "创建后填 SKU" });
-  await expect(rule).toContainText("工作项创建后，把「关联型号」设为 SKU-AUTO");
+  const rule = page.getByRole("region", { name: "创建后填版本号" });
+  await expect(rule).toContainText("工作项创建后，把「关联版本号」设为 v-auto");
 
   // 创建工作项：事件经 Outbox → Temporal → worker 执行规则，字段值同步回页面
   await openItems(page);
   await createItem(page, "新品 G");
-  await expect(page.getByLabel("关联型号")).toHaveValue("SKU-AUTO", { timeout: 30_000 });
+  await expect(page.getByLabel("关联版本号")).toHaveValue("v-auto", { timeout: 30_000 });
 
   // 执行记录
   await openAutomations(page);
@@ -116,7 +116,7 @@ test("schedule and due-date triggers with a condition branch are configured and 
   // 节点计划完成日前 2 天 9 点提醒
   await page.getByLabel("规则名称").fill("到期提醒");
   await choose(page.getByLabel("触发时机"), "日期临近、到期或超期时");
-  await choose(page.getByLabel("按哪个日期"), "节点「立项提案」计划完成");
+  await choose(page.getByLabel("按哪个日期"), "节点「版本提案」计划完成");
   await page.getByLabel("天数").fill("2");
   await page.getByRole("button", { name: "添加动作", exact: true }).click();
   const remind = page.getByRole("group", { name: "动作 1" });
@@ -124,6 +124,6 @@ test("schedule and due-date triggers with a condition branch are configured and 
   await remind.getByLabel("评论内容").fill("快到期了");
   await page.getByRole("button", { name: "保存规则" }).click();
   await expect(page.getByRole("region", { name: "到期提醒" })).toContainText(
-    "「立项提案」计划完成日前 2 天 09:00，评论「快到期了」",
+    "「版本提案」计划完成日前 2 天 09:00，评论「快到期了」",
   );
 });

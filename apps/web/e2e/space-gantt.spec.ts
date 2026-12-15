@@ -15,13 +15,13 @@ test("the space gantt shows one bar per work item and expands into its nodes", a
   const itemE = page.getByRole("button", { name: "新品 E" });
   await expect(itemE).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "新品 F" })).toBeVisible();
-  await expect(page.getByTitle("立项提案")).toHaveCount(0);
+  await expect(page.getByTitle("版本提案")).toHaveCount(0);
 
   await itemE.click();
   await expect(itemE).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByTitle("立项提案")).toHaveCount(1);
-  await expect(page.getByTitle("财务分析（立项）")).toBeVisible();
+  await expect(page.getByTitle("版本提案")).toHaveCount(1);
+  await expect(page.getByTitle("预算评估")).toBeVisible();
 
   await itemE.click();
-  await expect(page.getByTitle("立项提案")).toHaveCount(0);
+  await expect(page.getByTitle("版本提案")).toHaveCount(0);
 });

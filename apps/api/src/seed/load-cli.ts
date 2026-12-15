@@ -61,12 +61,12 @@ try {
   const started = Date.now();
   for (let n = 1; n <= count; n++) {
     const values: Record<string, unknown> = {
-      [F.needPhaseOut]: n % 2 ? "是" : "否",
-      [F.needLaunchPlan]: "是",
-      [F.needResearch]: "否",
+      [F.needMigration]: n % 2 ? "是" : "否",
+      [F.needCampaign]: "是",
+      [F.needInterview]: "否",
       [F.needVideo]: "是",
-      [F.needCert]: "是",
-      [F.linkedModel]: `M-${n}`,
+      [F.needCompliance]: "是",
+      [F.linkedRelease]: `v${n}.0`,
     };
     fields.forEach((f, i) => {
       values[f.key] = sampleValue(f.dataType, i, n);

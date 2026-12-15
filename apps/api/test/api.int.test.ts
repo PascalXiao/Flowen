@@ -166,7 +166,7 @@ describe("workItem.create with 示例流程", () => {
         typeId,
         name: "新品 A",
         fields,
-        roles: { NPD: [npd.userId], 财务BP负责人: [finance.userId], 开发: [dev.userId] },
+        roles: { 产品经理: [npd.userId], 财务负责人: [finance.userId], 技术负责人: [dev.userId] },
       },
       npd.userId,
     );
@@ -183,24 +183,24 @@ describe("workItem.create with 示例流程", () => {
 
   const { F } = demoSample;
   const fields = {
-    [F.needPhaseOut]: "是",
-    [F.needLaunchPlan]: "是",
-    [F.needResearch]: "否",
+    [F.needMigration]: "是",
+    [F.needCampaign]: "是",
+    [F.needInterview]: "否",
     [F.needVideo]: "是",
-    [F.needCert]: "是",
+    [F.needCompliance]: "是",
   };
 
-  it("completes the start node, opens 立项提案 for its three owners and sets the stage", async () => {
+  it("completes the start node, opens 版本提案 for its three owners and sets the stage", async () => {
     const { item, node, nodes, events } = await create(fields);
-    expect(item).toMatchObject({ stage: "概念阶段", status: "inProgress", createdBy: npd.userId });
-    expect(nodes).toHaveLength(48);
+    expect(item).toMatchObject({ stage: "探索阶段", status: "inProgress", createdBy: npd.userId });
+    expect(nodes).toHaveLength(33);
     expect(node("start")?.state).toBe("completed");
-    expect(node("doing")).toMatchObject({
+    expect(node("proposal")).toMatchObject({
       state: "inProgress",
       owners: [npd.userId, finance.userId, dev.userId],
     });
-    expect(node("doing")?.actualStart).toBeInstanceOf(Date);
-    expect(node("state_51")?.state).toBe("notStarted");
+    expect(node("proposal")?.actualStart).toBeInstanceOf(Date);
+    expect(node("budget")?.state).toBe("notStarted");
 
     expect(events[0]).toMatchObject({ kind: "workItemCreated", actor: npd.userId });
     expect(events.map((e) => e.kind)).toEqual(expect.arrayContaining(["nodeStarted", "stageChanged", "nodeCompleted"]));
@@ -210,10 +210,9 @@ describe("workItem.create with 示例流程", () => {
     for (const e of events) expect(outbox.some((o) => o.eventId === e.id)).toBe(true);
   });
 
-  it("skips the phase-out branch when its switch is off", async () => {
-    const { node } = await create({ ...fields, [F.needPhaseOut]: "否", [F.needLaunchPlan]: "否" });
-    for (const key of ["state_53", "state_54", "state_55", "state_56", "state_0"])
-      expect(node(key)?.state).toBe("skipped");
+  it("skips the migration and campaign branches when its switch is off", async () => {
+    const { node } = await create({ ...fields, [F.needMigration]: "否", [F.needCampaign]: "否" });
+    for (const key of ["migration_plan", "migration_rehearsal", "campaign"]) expect(node(key)?.state).toBe("skipped");
   });
 
   it("refuses users outside the space", async () => {
@@ -242,27 +241,28 @@ describe("workItem.create with 示例流程", () => {
     };
   }
 
-  it("needs all three owners to confirm 立项提案, then starts 财务分析", async () => {
-    const { id } = await create({ ...fields, [F.linkedModel]: "SKU-001" });
-    const confirm = (userId: string) => services.zero.run("node.confirm", { workItemId: id, nodeKey: "doing" }, userId);
+  it("needs all three owners to confirm 版本提案, then starts 预算评估", async () => {
+    const { id } = await create({ ...fields, [F.linkedRelease]: "v2.0" });
+    const confirm = (userId: string) =>
+      services.zero.run("node.confirm", { workItemId: id, nodeKey: "proposal" }, userId);
 
     await confirm(npd.userId);
     let now = await reload(id);
-    expect(now.node("doing")?.state).toBe("inProgress");
-    expect(now.confirmedBy("doing")).toEqual([npd.userId]);
+    expect(now.node("proposal")?.state).toBe("inProgress");
+    expect(now.confirmedBy("proposal")).toEqual([npd.userId]);
 
     await confirm(finance.userId);
     await confirm(dev.userId);
     now = await reload(id);
-    expect(now.node("doing")).toMatchObject({ state: "completed", actualEnd: expect.any(Date) });
-    expect(now.node("state_51")).toMatchObject({ state: "inProgress", actualStart: expect.any(Date) });
+    expect(now.node("proposal")).toMatchObject({ state: "completed", actualEnd: expect.any(Date) });
+    expect(now.node("budget")).toMatchObject({ state: "inProgress", actualStart: expect.any(Date) });
 
     const kinds = now.events.map((e) => [e.kind, (e.payload as { node?: string }).node, e.actor]);
     expect(kinds).toEqual(
       expect.arrayContaining([
-        ["nodeConfirmed", "doing", npd.userId],
-        ["nodeCompleted", "doing", dev.userId],
-        ["nodeStarted", "state_51", null],
+        ["nodeConfirmed", "proposal", npd.userId],
+        ["nodeCompleted", "proposal", dev.userId],
+        ["nodeStarted", "budget", null],
       ]),
     );
   });
@@ -273,77 +273,77 @@ describe("workItem.create with 示例流程", () => {
     await services.database.db.insert(schema.spaceMember).values({ spaceId, userId: outsider.userId });
     const before = (await reload(id)).events.length;
     await expect(
-      services.zero.run("node.confirm", { workItemId: id, nodeKey: "doing" }, outsider.userId),
+      services.zero.run("node.confirm", { workItemId: id, nodeKey: "proposal" }, outsider.userId),
     ).rejects.toThrow("负责人");
     expect((await reload(id)).events).toHaveLength(before);
   });
 
-  it("rolls back to 立项提案: clears its confirmations and reopens it, later nodes go back to not started", async () => {
-    const { id } = await create({ ...fields, [F.linkedModel]: "SKU-001" });
+  it("rolls back to 版本提案: clears its confirmations and reopens it, later nodes go back to not started", async () => {
+    const { id } = await create({ ...fields, [F.linkedRelease]: "v2.0" });
     for (const u of [npd, finance, dev])
-      await services.zero.run("node.confirm", { workItemId: id, nodeKey: "doing" }, u.userId);
+      await services.zero.run("node.confirm", { workItemId: id, nodeKey: "proposal" }, u.userId);
 
-    await services.zero.run("node.rollback", { workItemId: id, nodeKey: "doing" }, npd.userId);
+    await services.zero.run("node.rollback", { workItemId: id, nodeKey: "proposal" }, npd.userId);
     const now = await reload(id);
-    expect(now.node("doing")).toMatchObject({ state: "inProgress", actualEnd: null });
-    expect(now.confirmedBy("doing")).toEqual([]);
-    expect(now.node("state_51")).toMatchObject({ state: "notStarted", actualStart: null });
+    expect(now.node("proposal")).toMatchObject({ state: "inProgress", actualEnd: null });
+    expect(now.confirmedBy("proposal")).toEqual([]);
+    expect(now.node("budget")).toMatchObject({ state: "notStarted", actualStart: null });
     expect(now.events.at(-1)?.kind).toBe("nodeRolledBack");
   });
 
   it("changing a role re-assigns the open nodes it owns and drops the replaced owner's confirmation", async () => {
-    const { id } = await create({ ...fields, [F.linkedModel]: "SKU-001" });
-    await services.zero.run("node.confirm", { workItemId: id, nodeKey: "doing" }, finance.userId);
-    await services.zero.run("node.confirm", { workItemId: id, nodeKey: "doing" }, dev.userId);
+    const { id } = await create({ ...fields, [F.linkedRelease]: "v2.0" });
+    await services.zero.run("node.confirm", { workItemId: id, nodeKey: "proposal" }, finance.userId);
+    await services.zero.run("node.confirm", { workItemId: id, nodeKey: "proposal" }, dev.userId);
 
-    // 开发换成 NPD 本人：立项提案的负责人变成 NPD 和财务，开发的确认作废
-    await services.zero.run("role.set", { workItemId: id, roleKey: "开发", userIds: [npd.userId] }, npd.userId);
+    // 技术负责人换成产品经理本人：版本提案的负责人变成产品经理和财务负责人，技术负责人的确认作废
+    await services.zero.run("role.set", { workItemId: id, roleKey: "技术负责人", userIds: [npd.userId] }, npd.userId);
     const now = await reload(id);
-    expect(now.node("doing")?.owners).toEqual([npd.userId, finance.userId]);
-    expect(now.confirmedBy("doing")).toEqual([finance.userId]);
+    expect(now.node("proposal")?.owners).toEqual([npd.userId, finance.userId]);
+    expect(now.confirmedBy("proposal")).toEqual([finance.userId]);
     expect(now.events.at(-1)).toMatchObject({
       kind: "roleChanged",
-      payload: { roleKey: "开发", from: [dev.userId], to: [npd.userId] },
+      payload: { roleKey: "技术负责人", from: [dev.userId], to: [npd.userId] },
     });
 
-    await services.zero.run("node.confirm", { workItemId: id, nodeKey: "doing" }, npd.userId);
-    expect((await reload(id)).node("doing")?.state).toBe("completed");
+    await services.zero.run("node.confirm", { workItemId: id, nodeKey: "proposal" }, npd.userId);
+    expect((await reload(id)).node("proposal")?.state).toBe("completed");
   });
 
   it("only accepts space members in roles", async () => {
     const stranger = await signUp(`role-${randomUUID()}@example.com`);
     const { id } = await create(fields);
     await expect(
-      services.zero.run("role.set", { workItemId: id, roleKey: "开发", userIds: [stranger.userId] }, npd.userId),
+      services.zero.run("role.set", { workItemId: id, roleKey: "技术负责人", userIds: [stranger.userId] }, npd.userId),
     ).rejects.toThrow("空间成员");
   });
 
   it("plans every node on create and re-plans downstream when a node's dates are set by hand", async () => {
-    const { id } = await create({ ...fields, [F.linkedModel]: "SKU-001" });
+    const { id } = await create({ ...fields, [F.linkedRelease]: "v2.0" });
     const day = (ms: Date | null | undefined) => (ms ? ms.toISOString().slice(0, 10) : null);
     let now = await reload(id);
     const today = dayToIso(dayInTimeZone(Date.now(), "Asia/Shanghai"));
     expect(day(now.node("start")?.plannedStart)).toBe(today);
-    const financeStart = now.node("state_51")?.plannedStart as Date;
-    expect(financeStart.getTime()).toBeGreaterThan((now.node("doing")?.plannedEnd as Date).getTime());
+    const financeStart = now.node("budget")?.plannedStart as Date;
+    expect(financeStart.getTime()).toBeGreaterThan((now.node("proposal")?.plannedEnd as Date).getTime());
 
-    // 立项提案手动定到 12 月，后面的财务分析跟着顺延到它之后的第一个工作日
+    // 版本提案手动定到 12 月，后面的预算评估跟着顺延到它之后的第一个工作日
     await services.zero.run(
       "node.setPlan",
-      { workItemId: id, nodeKey: "doing", start: "2037-12-01", end: "2037-12-04" },
+      { workItemId: id, nodeKey: "proposal", start: "2037-12-01", end: "2037-12-04" },
       npd.userId,
     );
     now = await reload(id);
-    expect(now.node("doing")).toMatchObject({ plannedPinned: true });
-    expect(day(now.node("doing")?.plannedEnd)).toBe("2037-12-04");
-    expect(day(now.node("state_51")?.plannedStart)).toBe("2037-12-07"); // 12-04 是周五
-    expect(now.events.at(-1)).toMatchObject({ kind: "nodePlanChanged", payload: { node: "doing" } });
+    expect(now.node("proposal")).toMatchObject({ plannedPinned: true });
+    expect(day(now.node("proposal")?.plannedEnd)).toBe("2037-12-04");
+    expect(day(now.node("budget")?.plannedStart)).toBe("2037-12-07"); // 12-04 是周五
+    expect(now.events.at(-1)).toMatchObject({ kind: "nodePlanChanged", payload: { node: "proposal" } });
 
     // 取消手动日期，回到自动排期
-    await services.zero.run("node.setPlan", { workItemId: id, nodeKey: "doing" }, npd.userId);
+    await services.zero.run("node.setPlan", { workItemId: id, nodeKey: "proposal" }, npd.userId);
     now = await reload(id);
-    expect(now.node("doing")?.plannedPinned).toBe(false);
-    expect(now.node("state_51")?.plannedStart).toEqual(financeStart);
+    expect(now.node("proposal")?.plannedPinned).toBe(false);
+    expect(now.node("budget")?.plannedStart).toEqual(financeStart);
   });
 
   it("refuses plan changes from someone who does not own the node", async () => {
@@ -353,30 +353,30 @@ describe("workItem.create with 示例流程", () => {
     await expect(
       services.zero.run(
         "node.setPlan",
-        { workItemId: id, nodeKey: "doing", start: "2037-12-01", end: "2037-12-02" },
+        { workItemId: id, nodeKey: "proposal", start: "2037-12-01", end: "2037-12-02" },
         outsider.userId,
       ),
     ).rejects.toThrow("负责人");
   });
 
   it("re-plans the space's work items when the admin changes the work calendar", async () => {
-    const { id } = await create({ ...fields, [F.linkedModel]: "SKU-002" });
+    const { id } = await create({ ...fields, [F.linkedRelease]: "v2.1" });
     const day = (ms: Date | null | undefined) => (ms ? ms.toISOString().slice(0, 10) : null);
     await services.zero.run(
       "node.setPlan",
-      { workItemId: id, nodeKey: "doing", start: "2037-12-01", end: "2037-12-04" },
+      { workItemId: id, nodeKey: "proposal", start: "2037-12-01", end: "2037-12-04" },
       npd.userId,
     );
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-07");
+    expect(day((await reload(id)).node("budget")?.plannedStart)).toBe("2037-12-07");
 
-    // 12-07（周一）放假：财务分析顺延到 12-08
+    // 12-07（周一）放假：预算评估顺延到 12-08
     const setCalendar = (holidays: string[], extraWorkdays: string[], userId = npd.userId) =>
       services.zero.run("space.setCalendar", { spaceId, holidays, extraWorkdays }, userId);
     await setCalendar(["2037-12-07"], []);
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-08");
-    // 12-05（周六）调休上班：财务分析提前到 12-05
+    expect(day((await reload(id)).node("budget")?.plannedStart)).toBe("2037-12-08");
+    // 12-05（周六）调休上班：预算评估提前到 12-05
     await setCalendar(["2037-12-07"], ["2037-12-05"]);
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-05");
+    expect(day((await reload(id)).node("budget")?.plannedStart)).toBe("2037-12-05");
 
     const [space] = await services.database.db.select().from(schema.space).where(eq(schema.space.id, spaceId));
     expect(space?.calendar).toEqual({ holidays: ["2037-12-07"], extraWorkdays: ["2037-12-05"] });
@@ -390,19 +390,19 @@ describe("workItem.create with 示例流程", () => {
     await expect(setCalendar([], [], finance.userId)).rejects.toThrow("管理员");
     await expect(setCalendar(["2037-12-05"], ["2037-12-05"])).rejects.toThrow("既放假又调休");
     await setCalendar([], []);
-    expect(day((await reload(id)).node("state_51")?.plannedStart)).toBe("2037-12-07");
+    expect(day((await reload(id)).node("budget")?.plannedStart)).toBe("2037-12-07");
   });
 
   it("re-evaluates node visibility when a switch field changes", async () => {
     const { id } = await create(fields);
-    expect((await reload(id)).node("state_53")?.state).toBe("notStarted");
+    expect((await reload(id)).node("migration_plan")?.state).toBe("notStarted");
 
-    await services.zero.run("fieldValue.set", { workItemId: id, fieldKey: F.needPhaseOut, value: "否" }, npd.userId);
+    await services.zero.run("fieldValue.set", { workItemId: id, fieldKey: F.needMigration, value: "否" }, npd.userId);
     const now = await reload(id);
-    expect(now.node("state_53")?.state).toBe("skipped");
+    expect(now.node("migration_plan")?.state).toBe("skipped");
     const changed = now.events.findIndex((e) => e.kind === "fieldChanged");
     const skipped = now.events.slice(changed + 1).map((e) => [e.kind, (e.payload as { node: string }).node]);
-    expect(skipped).toContainEqual(["nodeSkipped", "state_53"]);
+    expect(skipped).toContainEqual(["nodeSkipped", "migration_plan"]);
   });
   it("deletes into the recycle bin, recovers, and purges with cascade while keeping the event log", async () => {
     const { db } = services.database;
@@ -459,7 +459,7 @@ describe("workItem.create with 示例流程", () => {
 
     expect(await devNodes()).toEqual([]);
     const members = await db.select().from(schema.roleMember).where(eq(schema.roleMember.workItemId, id));
-    expect(members.filter((m) => m.roleKey === "开发").map((m) => m.userId)).toEqual([finance.userId]);
+    expect(members.filter((m) => m.roleKey === "技术负责人").map((m) => m.userId)).toEqual([finance.userId]);
     const tasks = await db.select().from(schema.nodeTask).where(eq(schema.nodeTask.workItemId, id));
     expect(tasks.map((t) => t.assigneeId)).toEqual([finance.userId]);
     const kinds = (
@@ -678,7 +678,7 @@ describe("automation rules", () => {
     const id = randomUUID();
     await services.zero.run(
       "workItem.create",
-      { id, typeId, name: "新品 X", fields: { [F.needPhaseOut]: "是" }, roles: {} },
+      { id, typeId, name: "新品 X", fields: { [F.needMigration]: "是" }, roles: {} },
       admin.userId,
     );
     return id;
@@ -698,7 +698,7 @@ describe("automation rules", () => {
       spaceId,
       name: "x",
       trigger: { kind: "workItemCreated" },
-      actions: [{ type: "setField", field: F.linkedModel, value: "A" }],
+      actions: [{ type: "setField", field: F.linkedRelease, value: "A" }],
     };
     await expect(services.zero.run("automation.create", rule, member.userId)).rejects.toThrow("管理员");
     await expect(services.zero.run("automation.create", { ...rule, actions: [] }, admin.userId)).rejects.toThrow(
@@ -713,15 +713,15 @@ describe("automation rules", () => {
       {
         id: ruleId,
         spaceId,
-        name: "立项提案开始时填 SKU",
-        trigger: { kind: "nodeStarted", typeId, node: "doing" },
-        condition: { kind: "equal", field: F.needPhaseOut, value: "是" },
-        actions: [{ type: "setField", field: F.linkedModel, value: "SKU-AUTO" }],
+        name: "版本提案开始时填版本号",
+        trigger: { kind: "nodeStarted", typeId, node: "proposal" },
+        condition: { kind: "equal", field: F.needMigration, value: "是" },
+        actions: [{ type: "setField", field: F.linkedRelease, value: "v-auto" }],
       },
       admin.userId,
     );
     const id = await createItem();
-    const started = (await eventsOf(id)).find((e) => e.kind === "nodeStarted" && e.payload.node === "doing");
+    const started = (await eventsOf(id)).find((e) => e.kind === "nodeStarted" && e.payload.node === "proposal");
     if (!started) throw new Error("没有 nodeStarted 事件");
     // 其他事件（比如 workItemCreated）不触发这条规则
     const created = (await eventsOf(id)).find((e) => e.kind === "workItemCreated");
@@ -733,8 +733,8 @@ describe("automation rules", () => {
     const [value] = await services.database.db
       .select()
       .from(schema.fieldValue)
-      .where(and(eq(schema.fieldValue.workItemId, id), eq(schema.fieldValue.fieldKey, F.linkedModel)));
-    expect(value?.value).toBe("SKU-AUTO");
+      .where(and(eq(schema.fieldValue.workItemId, id), eq(schema.fieldValue.fieldKey, F.linkedRelease)));
+    expect(value?.value).toBe("v-auto");
 
     const changed = (await eventsOf(id)).at(-1);
     expect(changed).toMatchObject({ kind: "fieldChanged", actor: admin.userId, causedBy: started.id });
@@ -750,10 +750,10 @@ describe("automation rules", () => {
       "automation.update",
       {
         id: ruleId,
-        name: "立项提案开始时填 SKU",
+        name: "版本提案开始时填版本号",
         enabled: false,
-        trigger: { kind: "nodeStarted", typeId, node: "doing" },
-        actions: [{ type: "setField", field: F.linkedModel, value: "SKU-AUTO" }],
+        trigger: { kind: "nodeStarted", typeId, node: "proposal" },
+        actions: [{ type: "setField", field: F.linkedRelease, value: "v-auto" }],
       },
       admin.userId,
     );
@@ -767,11 +767,11 @@ describe("automation rules", () => {
       {
         id: ruleId,
         spaceId,
-        name: "创建后填 SKU 并完成财务分析",
+        name: "创建后填版本号并完成预算评估",
         trigger: { kind: "workItemCreated" },
         actions: [
-          { type: "setField", field: F.linkedModel, value: "SKU-ROLLBACK" },
-          { type: "confirmNode", node: "state_51" },
+          { type: "setField", field: F.linkedRelease, value: "v-rollback" },
+          { type: "confirmNode", node: "budget" },
         ],
       },
       admin.userId,
@@ -787,7 +787,7 @@ describe("automation rules", () => {
     const values = await services.database.db
       .select()
       .from(schema.fieldValue)
-      .where(and(eq(schema.fieldValue.workItemId, id), eq(schema.fieldValue.fieldKey, F.linkedModel)));
+      .where(and(eq(schema.fieldValue.workItemId, id), eq(schema.fieldValue.fieldKey, F.linkedRelease)));
     expect(values).toEqual([]);
 
     await services.zero.run("automation.delete", { id: ruleId }, admin.userId);
@@ -818,7 +818,7 @@ describe("automation rules", () => {
         actions: [
           { type: "notify", to: [`role:${role.roleKey}`, `user:${member.userId}`], text: "「{{name}}」有新评论" },
           { type: "addComment", body: "已收到，跟进中" },
-          { type: "createTask", node: "doing", name: "回复「{{name}}」的评论", assigneeId: member.userId },
+          { type: "createTask", node: "proposal", name: "回复「{{name}}」的评论", assigneeId: member.userId },
           { type: "createWorkItem", typeId, name: "{{name}} 的跟进", relationDefId },
         ],
       },
@@ -848,7 +848,7 @@ describe("automation rules", () => {
     expect(comments.map((c) => c.body).sort()).toEqual(["什么时候能好？", "<p>已收到，跟进中</p>"].sort());
     const tasks = await services.database.db.select().from(schema.nodeTask).where(eq(schema.nodeTask.workItemId, id));
     expect(tasks.map((t) => [t.name, t.nodeKey, t.assigneeId])).toEqual([
-      ["回复「新品 X」的评论", "doing", member.userId],
+      ["回复「新品 X」的评论", "proposal", member.userId],
     ]);
     const [link] = await services.database.db
       .select()
@@ -928,7 +928,7 @@ describe("timed automation and branches", () => {
     const id = randomUUID();
     await services.zero.run(
       "workItem.create",
-      { id, typeId, name, fields: { [F.needPhaseOut]: phaseOut }, roles: {} },
+      { id, typeId, name, fields: { [F.needMigration]: phaseOut }, roles: {} },
       admin.userId,
     );
     return id;
@@ -952,7 +952,7 @@ describe("timed automation and branches", () => {
         spaceId,
         name: "每天 9 点提醒",
         trigger: { kind: "schedule", typeId, frequency: "day", hour: 9 },
-        condition: { kind: "equal", field: F.needPhaseOut, value: "是" },
+        condition: { kind: "equal", field: F.needMigration, value: "是" },
         actions: [{ type: "addComment", body: "记得评估下市风险" }],
         branches: [{ condition: null, actions: [{ type: "addComment", body: "今天也要推进" }] }],
       },
@@ -998,7 +998,7 @@ describe("timed automation and branches", () => {
         name: "每天 9 点提醒",
         enabled: false,
         trigger: { kind: "schedule", typeId, frequency: "day", hour: 9 },
-        condition: { kind: "equal", field: F.needPhaseOut, value: "是" },
+        condition: { kind: "equal", field: F.needMigration, value: "是" },
         actions: [{ type: "addComment", body: "记得评估下市风险" }],
       },
       admin.userId,
@@ -1013,12 +1013,12 @@ describe("timed automation and branches", () => {
     const other = await createItem("新品 D");
     await services.zero.run(
       "node.setPlan",
-      { workItemId: id, nodeKey: "doing", start: "2020-01-05", end: "2020-01-08" },
+      { workItemId: id, nodeKey: "proposal", start: "2020-01-05", end: "2020-01-08" },
       admin.userId,
     );
     await services.zero.run(
       "node.setPlan",
-      { workItemId: other, nodeKey: "doing", start: "2020-01-05", end: "2020-01-10" },
+      { workItemId: other, nodeKey: "proposal", start: "2020-01-05", end: "2020-01-10" },
       admin.userId,
     );
     const ruleId = randomUUID();
@@ -1028,8 +1028,8 @@ describe("timed automation and branches", () => {
         id: ruleId,
         spaceId,
         name: "节点到期前一天提醒",
-        trigger: { kind: "dateReached", typeId, date: "node:doing", when: "before", days: 1, hour: 9 },
-        condition: { kind: "equal", field: F.needPhaseOut, value: "是" },
+        trigger: { kind: "dateReached", typeId, date: "node:proposal", when: "before", days: 1, hour: 9 },
+        condition: { kind: "equal", field: F.needMigration, value: "是" },
         actions: [{ type: "notify", to: ["creator"], text: "「{{name}}」明天到期" }],
       },
       admin.userId,
@@ -1040,7 +1040,7 @@ describe("timed automation and branches", () => {
     expect(await clockEvents(other, "dateReached")).toEqual([]);
 
     // 执行前条件变了：没有分支可走，记为跳过
-    await services.zero.run("fieldValue.set", { workItemId: id, fieldKey: F.needPhaseOut, value: "否" }, admin.userId);
+    await services.zero.run("fieldValue.set", { workItemId: id, fieldKey: F.needMigration, value: "否" }, admin.userId);
     expect(await runRule(createMutatorRunner(services.database), ruleId, event?.id as number, "wf-due")).toBe(
       "skipped",
     );
@@ -1148,7 +1148,7 @@ describe("comments and notifications", () => {
     itemId = randomUUID();
     await services.zero.run(
       "workItem.create",
-      { id: itemId, typeId, name: "新品 N", fields: { [F.needPhaseOut]: "是" }, roles: { NPD: [member.userId] } },
+      { id: itemId, typeId, name: "新品 N", fields: { [F.needMigration]: "是" }, roles: { 产品经理: [member.userId] } },
       admin.userId,
     );
   });
@@ -1163,10 +1163,10 @@ describe("comments and notifications", () => {
     services.database.db.select().from(schema.notification).where(eq(schema.notification.userId, userId));
 
   it("tells a node's owners when it starts", async () => {
-    const started = (await eventsOf()).find((e) => e.kind === "nodeStarted" && e.payload.node === "doing");
+    const started = (await eventsOf()).find((e) => e.kind === "nodeStarted" && e.payload.node === "proposal");
     expect(await notify(services.database, started?.id as number)).toBeGreaterThan(0);
     expect(await inbox(member.userId)).toMatchObject([
-      { kind: "nodeAssigned", workItemId: itemId, text: "「新品 N」的节点「立项提案」轮到你了", readAt: null },
+      { kind: "nodeAssigned", workItemId: itemId, text: "「新品 N」的节点「版本提案」轮到你了", readAt: null },
     ]);
   });
 
@@ -1183,7 +1183,7 @@ describe("comments and notifications", () => {
         definition: {
           ...definition,
           nodes: definition.nodes.map((n) =>
-            n.key === "start" ? { ...n, completeNotice: { text: "请在三天内提交立项材料", roles: ["NPD"] } } : n,
+            n.key === "start" ? { ...n, completeNotice: { text: "请在三天内提交提案材料", roles: ["产品经理"] } } : n,
           ),
         },
       })
@@ -1191,7 +1191,7 @@ describe("comments and notifications", () => {
     const completed = (await eventsOf()).find((e) => e.kind === "nodeCompleted" && e.payload.node === "start");
     await notify(services.database, completed?.id as number);
     expect((await inbox(member.userId)).filter((n) => n.kind === "nodeCompleted")).toMatchObject([
-      { text: "「新品 N」的节点「开始」已完成：请在三天内提交立项材料" },
+      { text: "「新品 N」的节点「开始」已完成：请在三天内提交提案材料" },
     ]);
   });
 
@@ -1320,20 +1320,20 @@ describe("comments and notifications", () => {
       {
         id: root,
         workItemId: itemId,
-        body: `<p>这里要改成 <span data-field="${F.needPhaseOut}">@需要淘汰</span></p>`,
+        body: `<p>这里要改成 <span data-field="${F.needMigration}">@需要淘汰</span></p>`,
         mentions: [],
-        fieldKey: F.needPhaseOut,
+        fieldKey: F.needMigration,
         quote: "是",
       },
       admin.userId,
     );
     const [topic] = await services.database.db.select().from(schema.comment).where(eq(schema.comment.id, root));
-    expect(topic).toMatchObject({ fieldKey: F.needPhaseOut, quote: "是" });
+    expect(topic).toMatchObject({ fieldKey: F.needMigration, quote: "是" });
     const reply = randomUUID();
     await expect(
       services.zero.run(
         "comment.create",
-        { id: reply, workItemId: itemId, body: "<p>好</p>", mentions: [], replyTo: root, fieldKey: F.needPhaseOut },
+        { id: reply, workItemId: itemId, body: "<p>好</p>", mentions: [], replyTo: root, fieldKey: F.needMigration },
         member.userId,
       ),
     ).rejects.toThrow("回复不能针对字段");
@@ -1368,22 +1368,22 @@ describe("comments and notifications", () => {
 
   it("nudges a node's owners once per ten minutes", async () => {
     await expect(
-      services.zero.run("node.nudge", { workItemId: itemId, nodeKey: "state_51" }, admin.userId),
+      services.zero.run("node.nudge", { workItemId: itemId, nodeKey: "budget" }, admin.userId),
     ).rejects.toThrow("只能催进行中的节点");
 
-    await services.zero.run("node.nudge", { workItemId: itemId, nodeKey: "doing" }, admin.userId);
+    await services.zero.run("node.nudge", { workItemId: itemId, nodeKey: "proposal" }, admin.userId);
     const event = (await eventsOf()).at(-1);
-    expect(event).toMatchObject({ kind: "nodeNudged", actor: admin.userId, payload: { node: "doing" } });
+    expect(event).toMatchObject({ kind: "nodeNudged", actor: admin.userId, payload: { node: "proposal" } });
     // 只提醒其他负责人，不提醒催的人自己
     const to = (event?.payload as { to: string[] }).to;
     expect(to).toContain(member.userId);
     expect(to).not.toContain(admin.userId);
     await notify(services.database, event?.id as number);
     expect((await inbox(member.userId)).filter((n) => n.kind === "nudge").map((n) => n.text)).toEqual([
-      expect.stringContaining("催你处理「新品 N」的节点「立项提案」"),
+      expect.stringContaining("催你处理「新品 N」的节点「版本提案」"),
     ]);
     await expect(
-      services.zero.run("node.nudge", { workItemId: itemId, nodeKey: "doing" }, admin.userId),
+      services.zero.run("node.nudge", { workItemId: itemId, nodeKey: "proposal" }, admin.userId),
     ).rejects.toThrow("10 分钟内已经催过了");
   });
 

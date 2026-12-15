@@ -13,7 +13,7 @@ describe("api", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { errors: string[]; warnings: string[] };
     expect(body.errors).toEqual([]);
-    expect(body.warnings.some((w) => w.includes("物料成本初步核算"))).toBe(true);
+    expect(body.warnings.some((w) => w.includes("云资源成本复核"))).toBe(true);
   });
 
   it("rejects a body that is not a flow", async () => {

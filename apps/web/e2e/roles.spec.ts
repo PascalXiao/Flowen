@@ -40,7 +40,7 @@ test("business lines drive which roles appear and who is assigned by default", a
   await page.getByLabel("新字段名称").fill("业务线");
   await choose(selectByName(page, "dataType"), "businessLine");
   await page.getByRole("button", { name: "添加字段" }).click();
-  for (const name of ["NPD", "风控审核"]) {
+  for (const name of ["产品经理", "风控审核"]) {
     await typeTab(page, "角色");
     await page.getByLabel("新角色名称").fill(name);
     await page.getByRole("button", { name: "添加角色" }).click();
@@ -48,8 +48,8 @@ test("business lines drive which roles appear and who is assigned by default", a
   }
   const sheet = page.locator("[data-sheet]");
 
-  // NPD：业务线是 星河（含下级）时默认是 Lin，单人
-  await page.getByRole("button", { name: "配置角色 NPD" }).click();
+  // 产品经理：业务线是 星河（含下级）时默认是 Lin，单人
+  await page.getByRole("button", { name: "配置角色 产品经理" }).click();
   await sheet.getByLabel("限制为单人").check();
   await sheet.getByRole("tablist", { name: "成员分配" }).getByRole("tab", { name: "按条件默认分配" }).click();
   await choose(sheet.getByLabel("判断", { exact: true }), "equal");
@@ -86,13 +86,13 @@ test("business lines drive which roles appear and who is assigned by default", a
   await page.getByRole("option", { name: "晨曦", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "业务线" })).toContainText("晨曦");
   await dialog.getByText("角色和负责人").click();
-  const npd = dialog.locator("dl > div").filter({ hasText: "NPD" });
+  const npd = dialog.locator("dl > div").filter({ hasText: "产品经理" });
   await expect(npd).toContainText("Lin");
   await expect(dialog.locator("dl > div").filter({ hasText: "风控审核" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "创建" }).click();
 
   const roles = page.getByRole("region", { name: "角色", exact: true });
-  await expect(roles.locator("dl > div").filter({ hasText: "NPD" })).toContainText("Lin");
+  await expect(roles.locator("dl > div").filter({ hasText: "产品经理" })).toContainText("Lin");
   await expect(roles.getByText("风控审核")).toHaveCount(0);
   // 手动添加默认不出现的角色
   await roles.getByText("添加角色").click();

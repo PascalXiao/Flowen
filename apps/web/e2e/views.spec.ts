@@ -8,10 +8,10 @@ test("filter the work item list and save the filter as a view", async ({ page })
   await addMember(page, `lin-view-${suffix}@example.com`, "Lin");
   await openItems(page);
 
-  // 新品 H 只有 Pascal；新品 I 的开发加上 Lin
+  // 新品 H 只有 Pascal；新品 I 的技术负责人加上 Lin
   await createItem(page, "新品 H");
   await openItems(page);
-  await createItem(page, "新品 I", { roles: ["开发：Lin"] });
+  await createItem(page, "新品 I", { roles: ["技术负责人：Lin"] });
   await openItems(page);
 
   const table = page.getByRole("grid");

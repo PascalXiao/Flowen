@@ -8,7 +8,7 @@ test("an admin hands over a member's work to someone else", async ({ page }) => 
   await addMember(page, `lin-h-${suffix}@example.com`, "Lin");
   for (const name of ["面霜立项", "精华立项"]) {
     await openItems(page, "项目");
-    await createItem(page, name, { roles: ["开发：Pascal"] });
+    await createItem(page, name, { roles: ["技术负责人：Pascal"] });
   }
   await openItems(page, "项目");
   const grid = page.getByRole("grid");

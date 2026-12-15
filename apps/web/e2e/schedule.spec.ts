@@ -6,7 +6,7 @@ test("people schedule lists each owner's planned nodes on a shared timeline", as
   await demoSpace(page, "Pascal", `schedule-${suffix}@example.com`, `人员排期 ${suffix}`);
   for (const name of ["面霜立项", "精华立项"]) {
     await openItems(page, "项目");
-    await createItem(page, name, { roles: ["开发：Pascal"] });
+    await createItem(page, name, { roles: ["技术负责人：Pascal"] });
   }
 
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "人员排期" }).click();

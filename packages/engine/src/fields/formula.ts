@@ -31,7 +31,7 @@
  *FIND(列表, 条件) 取第一个满足的项；
  * LEVEL(级联值, n) 取级联选项路径上的第 n 级：
  *
- *   FIND(FILTER(RELATED("关联型号").节点, TRUE), each.名称 = "成品入库").计划结束
+ *   FIND(FILTER(RELATED("关联版本").节点, TRUE), each.名称 = "全量发布").计划结束
  *   FIND(RELATED("关联费率").{费率维护}, LEVEL(each.{分类}, 3) = LEVEL({分类}, 3)).{费率}
  */
 

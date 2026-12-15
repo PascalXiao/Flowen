@@ -49,13 +49,13 @@ test("import work items from Excel with a pre-check", async ({ page }) => {
   const headers = (book.worksheets[0]?.getRow(1).values as unknown[]).slice(1);
   expect(headers[0]).toBe("名称");
   expect(headers).toContain("批次");
-  expect(headers).toContain("开发");
+  expect(headers).toContain("技术负责人");
 
   await dialog.getByLabel("选择 Excel 文件").setInputFiles({
     name: "立项清单.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer: await xlsx([
-      ["名称", "批次", "开发", "备注"],
+      ["名称", "批次", "技术负责人", "备注"],
       ["面霜导入", "第一批", "Pascal", "不导入的列"],
       ["", "第一批", "", ""],
       ["精华导入", "第二批", "Nobody", ""],
@@ -68,7 +68,7 @@ test("import work items from Excel with a pre-check", async ({ page }) => {
   const check = dialog.getByRole("region", { name: "预检结果" });
   await expect(check.getByRole("row").filter({ hasText: "名称没填" })).toContainText("3");
   await expect(check.getByRole("row").filter({ hasText: "精华导入" })).toContainText(
-    "「开发」里的「Nobody」不是空间成员。",
+    "「技术负责人」里的「Nobody」不是空间成员。",
   );
 
   await dialog.getByRole("button", { name: "导入 2 条" }).click();

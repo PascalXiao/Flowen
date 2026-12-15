@@ -10,11 +10,11 @@ test("comment with a mention, and both people get notified", async ({ page, brow
   await openItems(page);
   await createItem(page, "新品 J");
 
-  // Pascal 是立项提案的负责人：worker 处理 nodeStarted 事件后给他发通知
+  // Pascal 是版本提案的负责人：worker 处理 nodeStarted 事件后给他发通知
   const bell = page.getByRole("button", { name: /^通知/ });
   await expect(bell).toHaveAccessibleName(/未读/, { timeout: 30_000 });
   await bell.click();
-  await expect(page.getByRole("list", { name: "通知列表" })).toContainText("「新品 J」的节点「立项提案」轮到你了");
+  await expect(page.getByRole("list", { name: "通知列表" })).toContainText("「新品 J」的节点「版本提案」轮到你了");
   await page.getByRole("button", { name: "全部已读" }).click();
   await expect(bell).toHaveAccessibleName("通知");
   await bell.click();
@@ -98,7 +98,7 @@ test("rich text, attachments and a comment on a field", async ({ page }) => {
   const tabs = page.getByRole("tablist", { name: "详情页签" });
 
   // 悬停字段，点「评论」：切到评论页签，评论框带上字段和它现在的值
-  const field = "是否需要旧型号退市评估";
+  const field = "是否需要数据迁移";
   const row = page.locator(`[data-field-key="${field}"]`);
   await row.hover();
   await row.getByRole("button", { name: "针对字段评论" }).click();
@@ -109,22 +109,22 @@ test("rich text, attachments and a comment on a field", async ({ page }) => {
   const editor = page.getByLabel("评论内容");
   await editor.pressSequentially("先确认 ");
   await page.getByRole("button", { name: "加粗" }).click();
-  await editor.pressSequentially("老型号的库存");
+  await editor.pressSequentially("旧数据的备份");
   await page.getByRole("button", { name: "加粗" }).click();
-  await editor.pressSequentially(" 再改 @是否需要旧");
+  await editor.pressSequentially(" 再改 @是否需要数据");
   await page.getByRole("listbox", { name: "提及" }).getByRole("option", { name: field }).click();
   await page.getByLabel("添加评论附件").setInputFiles({
-    name: "库存.txt",
+    name: "备份.txt",
     mimeType: "text/plain",
-    buffer: Buffer.from("A 型号 120 件"),
+    buffer: Buffer.from("表 A 120 万行"),
   });
-  await expect(page.getByRole("list", { name: "评论附件" })).toContainText("库存.txt");
+  await expect(page.getByRole("list", { name: "评论附件" })).toContainText("备份.txt");
   await page.getByRole("button", { name: "发表评论" }).click();
 
   const comment = page.getByRole("list", { name: "评论列表" }).getByLabel("Pascal的评论");
-  await expect(comment.locator("strong, b")).toHaveText("老型号的库存");
+  await expect(comment.locator("strong, b")).toHaveText("旧数据的备份");
   await expect(comment.getByRole("button", { name: `定位到字段 ${field}` })).toBeVisible();
-  await expect(comment.getByRole("list", { name: "评论附件" })).toContainText("库存.txt");
+  await expect(comment.getByRole("list", { name: "评论附件" })).toContainText("备份.txt");
 
   // 点话题回到字段所在的页签；字段旁显示评论数，点了只看这个字段的评论
   await comment.getByRole("button", { name: `定位到字段 ${field}` }).click();

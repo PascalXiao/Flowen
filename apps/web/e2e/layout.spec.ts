@@ -233,7 +233,7 @@ test("a multi-node view lists chosen nodes with their state and owners", async (
   const node = (name: string) => page.locator(".react-flow__node", { hasText: name });
   await node("开始").click();
   await page.getByRole("button", { name: "添加节点" }).click();
-  await page.getByRole("main").getByLabel("节点名称").fill("NPD资料预审");
+  await page.getByRole("main").getByLabel("节点名称").fill("资料预审");
   await page.getByRole("button", { name: "发布" }).click();
   await expect(page.getByText("v1 已发布（当前版本）")).toBeVisible();
   await page.goBack();
@@ -242,7 +242,7 @@ test("a multi-node view lists chosen nodes with their state and owners", async (
   const editor = page.getByRole("group").filter({ has: page.getByRole("button", { name: "保存布局" }) });
   const section = editor.getByRole("region", { name: "分组 角色" });
   await choose(section.getByLabel("添加字段或控件"), "nodeTable:");
-  await section.getByLabel("节点（节点名，逗号分隔）").fill("开始, NPD资料预审");
+  await section.getByLabel("节点（节点名，逗号分隔）").fill("开始, 资料预审");
   await section.getByLabel("只在这个流程类型上显示").fill("需求评审");
   await section.getByLabel("标题").fill("预审结果");
   await editor.getByRole("button", { name: "保存布局" }).click();
@@ -253,5 +253,5 @@ test("a multi-node view lists chosen nodes with their state and owners", async (
   await createItem(page, "面霜需求评审", { label: "评审名称" });
   const table = page.getByRole("table", { name: "预审结果" });
   await expect(table.getByRole("row")).toHaveCount(3);
-  await expect(table.getByRole("row", { name: /NPD资料预审/ })).toContainText("进行中");
+  await expect(table.getByRole("row", { name: /资料预审/ })).toContainText("进行中");
 });
