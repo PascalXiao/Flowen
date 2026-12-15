@@ -25,6 +25,7 @@ import {
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { SearchDialog } from "@/components/SearchDialog";
+import { DeletedSpaceBanner } from "@/components/SpaceTrash";
 import { Avatar } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -69,6 +70,7 @@ export function AppShell({ user, children }: { user: { id: string; name: string 
             fullScreen && "ml-2",
           )}
         >
+          <DeletedSpaceBanner spaceId={spaceId} />
           {children}
         </main>
       </div>

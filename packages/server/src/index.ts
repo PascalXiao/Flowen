@@ -34,6 +34,17 @@ export function runServerMutator(
   );
 }
 export { notify } from "./notifications.ts";
+export {
+  deleteSpace,
+  purgeAt,
+  purgeExpiredSpaces,
+  purgeSpace,
+  removeFiles,
+  restoreSpace,
+  type SpaceTrash,
+  spaceAccess,
+  spaceTrash,
+} from "./space-trash.ts";
 export { cascadeSubItems } from "./subitems.ts";
 export {
   type DeliverOptions,

@@ -1,6 +1,7 @@
 import { fieldIndex } from "@fp/engine";
 import { type Condition, defineQueries, defineQuery, type ExpressionBuilder } from "@rocicorp/zero";
 import { z } from "zod";
+import { spaceOpen } from "./access.ts";
 import { itemVisible } from "./permissions.ts";
 import { type Schema, zql } from "./schema.gen.ts";
 import { TEAM_PREFIX } from "./teams.ts";
@@ -345,11 +346,23 @@ function stepEdges(steps: readonly Step[], reverse: boolean) {
 export const queries = defineQueries({
   spaces: {
     mine: defineQuery(({ ctx }) =>
-      zql.space.whereExists("members", (m) => m.where("userId", ctx.userID)).orderBy("name", "asc"),
+      zql.space
+        .where("deletedAt", "IS", null)
+        .whereExists("members", (m) => m.where("userId", ctx.userID))
+        .orderBy("name", "asc"),
+    ),
+    /** 自己是管理员、已经删除（在回收站里，等彻底删除）的空间：空间列表里单独列出，可以撤销删除。 */
+    deletedMine: defineQuery(({ ctx }) =>
+      zql.space
+        .where("deletedAt", "IS NOT", null)
+        .whereExists("members", (m) => m.where("userId", ctx.userID).where("role", "admin"))
+        .related("deleter")
+        .orderBy("deletedAt", "desc"),
     ),
     /** 全景视图选数据源用：自己所在的空间、空间里的工作项类型和成员名字。 */
     panoramaSources: defineQuery(({ ctx }) =>
       zql.space
+        .where("deletedAt", "IS", null)
         .whereExists("members", (m) => m.where("userId", ctx.userID))
         .related("workItemTypes", (t) => t.orderBy("sort", "asc"))
         .related("members", (m) => m.related("user"))
@@ -360,7 +373,7 @@ export const queries = defineQueries({
     byId: defineQuery(z.object({ id: z.string() }), ({ args, ctx }) =>
       zql.space
         .where("id", args.id)
-        .whereExists("members", (m) => m.where("userId", ctx.userID))
+        .where(spaceOpen(ctx.userID))
         .related("members", (m) => m.related("user"))
         .related("businessLines", (b) => b.orderBy("sort", "asc"))
         // 公共视图和自己能看到的个人视图（自己建的、被加为协作者的）
@@ -423,7 +436,7 @@ export const queries = defineQueries({
     hierarchyConfig: defineQuery(z.object({ ids: z.array(z.string()).max(50) }), ({ args, ctx }) =>
       zql.space
         .where("id", "IN", args.ids)
-        .whereExists("members", (m) => m.where("userId", ctx.userID))
+        .where(spaceOpen(ctx.userID))
         .related("workItemTypes", (t) =>
           t
             .orderBy("sort", "asc")
@@ -472,7 +485,7 @@ export const queries = defineQueries({
     byId: defineQuery(z.object({ id: z.string() }), ({ args, ctx }) =>
       zql.workItemType
         .where("id", args.id)
-        .whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", ctx.userID)))
+        .whereExists("space", (s) => s.where(spaceOpen(ctx.userID)))
         .related("space", (s) =>
           s
             .related("members", (m) => m.where("userId", ctx.userID))
@@ -493,9 +506,7 @@ export const queries = defineQueries({
     byId: defineQuery(z.object({ id: z.string() }), ({ args, ctx }) =>
       zql.flowTemplate
         .where("id", args.id)
-        .whereExists("type", (t) =>
-          t.whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", ctx.userID))),
-        )
+        .whereExists("type", (t) => t.whereExists("space", (s) => s.where(spaceOpen(ctx.userID))))
         .related("versions", (v) => v.orderBy("version", "desc"))
         .related("type", (t) =>
           t
@@ -551,7 +562,7 @@ export const queries = defineQueries({
             ),
           ),
         )
-        .whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", ctx.userID)))
+        .whereExists("space", (s) => s.where(spaceOpen(ctx.userID)))
         .related("type")
         .related("deleter")
         .orderBy("deletedAt", "desc"),
@@ -849,7 +860,9 @@ export const queries = defineQueries({
     nodes: defineQuery(({ ctx }) =>
       zql.workItem
         .where("status", "inProgress")
-        .whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", ctx.userID)))
+        .whereExists("space", (s) =>
+          s.where("deletedAt", "IS", null).whereExists("members", (m) => m.where("userId", ctx.userID)),
+        )
         .whereExists("roleMembers", (r) => r.where("userId", ctx.userID))
         .whereExists("nodes", (n) => n.where("state", "inProgress"))
         .related("space")
@@ -863,14 +876,18 @@ export const queries = defineQueries({
         .where("assigneeId", ctx.userID)
         .where("done", false)
         .whereExists("workItem", (w) =>
-          w.whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", ctx.userID))),
+          w.whereExists("space", (s) =>
+            s.where("deletedAt", "IS", null).whereExists("members", (m) => m.where("userId", ctx.userID)),
+          ),
         )
         .related("workItem", (w) => w.related("space").related("flowVersion")),
     ),
     /** 已办的节点：我参与的工作项里，某个时间之后完成的节点（负责人里有没有自己由前端判断）。 */
     doneNodes: defineQuery(z.object({ since: z.number() }), ({ args, ctx }) =>
       zql.workItem
-        .whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", ctx.userID)))
+        .whereExists("space", (s) =>
+          s.where("deletedAt", "IS", null).whereExists("members", (m) => m.where("userId", ctx.userID)),
+        )
         .whereExists("roleMembers", (r) => r.where("userId", ctx.userID))
         .whereExists("nodes", (n) => n.where("state", "completed").where("actualEnd", ">=", args.since))
         .related("space")
@@ -885,7 +902,9 @@ export const queries = defineQueries({
         .where("done", true)
         .where("doneAt", ">=", args.since)
         .whereExists("workItem", (w) =>
-          w.whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", ctx.userID))),
+          w.whereExists("space", (s) =>
+            s.where("deletedAt", "IS", null).whereExists("members", (m) => m.where("userId", ctx.userID)),
+          ),
         )
         .related("workItem", (w) => w.related("space").related("flowVersion")),
     ),
@@ -898,21 +917,25 @@ export const queries = defineQueries({
     workItems: defineQuery(z.object({ q: z.string().trim().min(1).max(100) }), ({ args, ctx }) => {
       const pattern = containsPattern(args.q);
       const visible = visibleFieldValues(ctx.userID);
-      return zql.workItem
-        .where(itemVisible(ctx.userID))
-        .where(({ or, cmp, exists }) =>
-          or(
-            cmp("name", "ILIKE", pattern),
-            exists("fieldValues", (v) => visible(v.where("str", "ILIKE", pattern))),
-            exists("comments", (c) => c.where("body", "ILIKE", pattern)),
-          ),
-        )
-        .related("space")
-        .related("type", (t) => t.related("fields"))
-        .related("fieldValues", (v) => visible(v.where("str", "ILIKE", pattern)).limit(1))
-        .related("comments", (c) => c.where("body", "ILIKE", pattern).orderBy("createdAt", "desc").limit(1))
-        .orderBy("updatedAt", "desc")
-        .limit(30);
+      return (
+        zql.workItem
+          .where(itemVisible(ctx.userID))
+          // 待删除空间里的工作项不出现在搜索里
+          .whereExists("space", (s) => s.where("deletedAt", "IS", null))
+          .where(({ or, cmp, exists }) =>
+            or(
+              cmp("name", "ILIKE", pattern),
+              exists("fieldValues", (v) => visible(v.where("str", "ILIKE", pattern))),
+              exists("comments", (c) => c.where("body", "ILIKE", pattern)),
+            ),
+          )
+          .related("space")
+          .related("type", (t) => t.related("fields"))
+          .related("fieldValues", (v) => visible(v.where("str", "ILIKE", pattern)).limit(1))
+          .related("comments", (c) => c.where("body", "ILIKE", pattern).orderBy("createdAt", "desc").limit(1))
+          .orderBy("updatedAt", "desc")
+          .limit(30)
+      );
     }),
   },
   drafts: {

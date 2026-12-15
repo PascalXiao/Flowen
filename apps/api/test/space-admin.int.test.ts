@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { schema } from "@fp/db";
 import { createTestDatabase } from "@fp/db/testing";
 import { demoSample } from "@fp/engine";
+import { purgeExpiredSpaces } from "@fp/server";
 import type { AuditEntry } from "@fp/sync";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,12 +14,11 @@ import { importDemoTemplate } from "../src/seed/demo.ts";
 
 let services: Services;
 let app: ReturnType<typeof createApp>;
+let filesDir: string;
 
 beforeAll(async () => {
-  services = createServices(
-    await createTestDatabase("fp_test_space_admin"),
-    await mkdtemp(join(tmpdir(), "fp-files-")),
-  );
+  filesDir = await mkdtemp(join(tmpdir(), "fp-files-"));
+  services = createServices(await createTestDatabase("fp_test_space_admin"), filesDir);
   app = createApp(services);
 });
 
@@ -358,5 +358,175 @@ describe("space home page", () => {
     expect(copy?.home).toEqual({
       cards: [description, { id: "v", kind: "view", viewId: copiedView?.id, wide: true }, cards[2]],
     });
+  });
+});
+
+describe("deleting a space and the space recycle bin", () => {
+  const spaceA = randomUUID();
+  const spaceB = randomUUID();
+  const spaceC = randomUUID();
+  let orgAdmin: User;
+  let pm: User;
+  let pm2: User;
+  let dev: User;
+  let typeA: string;
+  let itemA: string;
+  let itemB: string;
+  let crossDef: string;
+  const storageKey = `trash/${randomUUID()}`;
+  const DAY = 24 * 60 * 60 * 1000;
+
+  const get = (path: string, user: User) => app.request(path, { headers: { cookie: user.cookie } });
+  const run = (name: string, args: unknown, user: User) => services.zero.run(name, args, user.userId);
+  const spaceRow = async (id: string) =>
+    (await services.database.db.select().from(schema.space).where(eq(schema.space.id, id)))[0];
+
+  beforeAll(async () => {
+    const tag = randomUUID();
+    orgAdmin = await signUp(`trash-boss-${tag}@example.com`);
+    pm = await signUp(`trash-pm-${tag}@example.com`);
+    pm2 = await signUp(`trash-pm2-${tag}@example.com`);
+    dev = await signUp(`trash-dev-${tag}@example.com`);
+    const { db } = services.database;
+    await db.insert(schema.orgAdmin).values({ userId: orgAdmin.userId });
+    for (const [id, name] of [
+      [spaceA, "待删空间"],
+      [spaceB, "邻居空间"],
+      [spaceC, "另一个空间"],
+    ] as const)
+      await run("space.create", { id, name }, pm);
+    await db.insert(schema.spaceMember).values([
+      { spaceId: spaceA, userId: dev.userId },
+      { spaceId: spaceA, userId: pm2.userId, role: "admin" },
+    ]);
+    ({ typeId: typeA } = await importDemoTemplate(db, spaceA));
+    const { typeId: typeB } = await importDemoTemplate(db, spaceB);
+    const { F } = demoSample;
+    const fields = {
+      [F.needPhaseOut]: "否",
+      [F.needLaunchPlan]: "否",
+      [F.needResearch]: "否",
+      [F.needVideo]: "否",
+      [F.needCert]: "否",
+    };
+    itemA = randomUUID();
+    itemB = randomUUID();
+    await run("workItem.create", { id: itemA, typeId: typeA, name: "A 里的项目", fields, roles: {} }, pm);
+    await run("workItem.create", { id: itemB, typeId: typeB, name: "B 里的项目", fields, roles: {} }, pm);
+    // 附件：数据库记录加文件
+    await services.blobs.put(storageKey, new Blob(["hello"]).stream());
+    await db.insert(schema.attachment).values({
+      id: randomUUID(),
+      workItemId: itemA,
+      name: "a.txt",
+      contentType: "text/plain",
+      size: 5,
+      storageKey,
+      uploadedBy: pm.userId,
+    });
+    // B 建的跨空间关联指向 A 的类型，B 的工作项关联了 A 的工作项
+    crossDef = randomUUID();
+    await run(
+      "relationDef.create",
+      { id: crossDef, fromTypeId: typeB, toTypeId: typeA, name: "依赖", cardinality: "many" },
+      pm,
+    );
+    await run("relation.add", { id: randomUUID(), relationDefId: crossDef, fromId: itemB, toId: itemA }, pm);
+  });
+
+  it("only space admins and org admins delete, after typing the space name; space admins are notified", async () => {
+    let res = await post(`/api/spaces/${spaceA}/delete`, dev, { name: "待删空间" });
+    expect(res.status).toBe(403);
+    res = await post(`/api/spaces/${spaceA}/delete`, pm, { name: "待删" });
+    expect(res.status).toBe(400);
+    res = await post(`/api/spaces/${spaceA}/delete`, pm, { name: "待删空间" });
+    expect(res.status).toBe(200);
+    const { purgeAt } = (await res.json()) as { purgeAt: string };
+    expect(Date.parse(purgeAt) - Date.now()).toBeGreaterThan(29 * DAY);
+    expect((await spaceRow(spaceA))?.deletedBy).toBe(pm.userId);
+    res = await post(`/api/spaces/${spaceA}/delete`, pm, { name: "待删空间" });
+    expect(res.status).toBe(409);
+
+    const { db } = services.database;
+    const notes = await db.select().from(schema.notification).where(eq(schema.notification.spaceId, spaceA));
+    expect(notes.map((n) => [n.userId, n.kind])).toEqual([[pm2.userId, "space"]]);
+    expect(notes[0]?.text).toContain("删除了空间「待删空间」");
+    const log = await audit(pm, `?spaceId=${spaceA}`);
+    expect(log.body.entries[0]).toMatchObject({ action: "space.delete", targetName: "待删空间" });
+  });
+
+  it("leaves a deleted space only to its admins", async () => {
+    expect((await get(`/api/spaces/${spaceA}/dashboard`, dev)).status).toBe(404);
+    expect((await get(`/api/spaces/${spaceA}/dashboard`, pm)).status).toBe(200);
+    await expect(
+      run("view.create", { id: randomUUID(), spaceId: spaceA, name: "x", filter: {} }, dev),
+    ).rejects.toThrow();
+    // 别的空间照常
+    expect((await get(`/api/spaces/${spaceB}/dashboard`, pm)).status).toBe(200);
+  });
+
+  it("lets space admins and org admins undo the delete", async () => {
+    let res = await post(`/api/spaces/${spaceA}/restore`, dev, {});
+    expect(res.status).toBe(403);
+    res = await post(`/api/spaces/${spaceA}/restore`, pm2, {});
+    expect(res.status).toBe(200);
+    expect((await spaceRow(spaceA))?.deletedAt).toBeNull();
+    expect((await get(`/api/spaces/${spaceA}/dashboard`, dev)).status).toBe(200);
+    res = await post(`/api/spaces/${spaceA}/restore`, pm2, {});
+    expect(res.status).toBe(409);
+    // 企业管理员不是空间成员也能删和撤销
+    res = await post(`/api/spaces/${spaceC}/delete`, orgAdmin, { name: "另一个空间" });
+    expect(res.status).toBe(200);
+    res = await post(`/api/spaces/${spaceA}/delete`, pm, { name: "待删空间" });
+    expect(res.status).toBe(200);
+  });
+
+  it("shows the recycle bin to org admins, who may purge early", async () => {
+    expect((await get("/api/space-trash", pm)).status).toBe(403);
+    expect((await post(`/api/spaces/${spaceC}/purge`, pm, {})).status).toBe(403);
+    let res = await get("/api/space-trash", orgAdmin);
+    expect(res.status).toBe(200);
+    const trash = (await res.json()) as {
+      pending: { id: string; name: string; admins: string[]; deletedByName: string }[];
+    };
+    const a = trash.pending.find((p) => p.id === spaceA);
+    expect(a?.admins).toHaveLength(2);
+    expect(a?.deletedByName).toMatch(/^trash-pm-/);
+    expect(trash.pending.some((p) => p.id === spaceC)).toBe(true);
+    expect((await post(`/api/spaces/${spaceB}/purge`, orgAdmin, {})).status).toBe(404);
+    res = await post(`/api/spaces/${spaceC}/purge`, orgAdmin, {});
+    expect(res.status).toBe(200);
+    expect(await spaceRow(spaceC)).toBeUndefined();
+  });
+
+  it("purges spaces 30 days after deletion, with everything in them", async () => {
+    const { db } = services.database;
+    // 还没到期：不删
+    expect(await purgeExpiredSpaces(services.database, filesDir, Date.now() + 29 * DAY)).toBe(0);
+    expect(await spaceRow(spaceA)).toBeDefined();
+    expect(await purgeExpiredSpaces(services.database, filesDir, Date.now() + 31 * DAY)).toBe(1);
+    expect(await spaceRow(spaceA)).toBeUndefined();
+
+    const left = async (table: "work_item" | "event_log" | "work_item_type" | "space_member" | "notification") =>
+      (await services.database.sql.unsafe(`select count(*)::int as n from ${table} where space_id = $1`, [spaceA]))[0]
+        ?.n;
+    for (const table of ["work_item", "event_log", "work_item_type", "space_member", "notification"] as const)
+      expect(await left(table), table).toBe(0);
+    expect(await db.select().from(schema.relationDef).where(eq(schema.relationDef.id, crossDef))).toEqual([]);
+    expect(await services.blobs.get(storageKey)).toBeNull();
+    // 邻居空间和它的工作项还在
+    expect(await spaceRow(spaceB)).toBeDefined();
+    expect(await db.select().from(schema.workItem).where(eq(schema.workItem.id, itemB))).toHaveLength(1);
+
+    const res = await get("/api/space-trash", orgAdmin);
+    const trash = (await res.json()) as {
+      pending: { id: string }[];
+      purged: { id: string; name: string; actorName: string | null }[];
+    };
+    expect(trash.pending.some((p) => p.id === spaceA)).toBe(false);
+    expect(trash.purged.find((p) => p.id === spaceA)).toMatchObject({ name: "待删空间", actorName: null });
+    expect(trash.purged.find((p) => p.id === spaceC)?.actorName).toBeTruthy();
+    // 再跑一次什么都不做（可以安全重试）
+    expect(await purgeExpiredSpaces(services.database, filesDir, Date.now() + 31 * DAY)).toBe(0);
   });
 });

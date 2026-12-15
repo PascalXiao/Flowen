@@ -12,6 +12,7 @@ import {
   matchWebhooks,
   notify,
   pendingRequests,
+  purgeExpiredSpaces,
   runRule,
   sendAutomationRequest,
   tickAutomations,
@@ -71,9 +72,14 @@ export function createActivities(
       await failWebhookDelivery(database, webhookId, eventId);
     },
 
-    /** 时钟每个整点调一次：给到点的定时规则和动态时间规则写事件。可以安全重试。 */
+    /**
+     * 时钟每个整点调一次：给到点的定时规则和动态时间规则写事件；顺带彻底删除回收站里到期的空间。
+     * 两件事都可以安全重试。（放在同一个 activity 里，不改时钟 workflow 的步骤，已经在跑的时钟不受影响。）
+     */
     async tickAutomations(slot: number): Promise<number> {
-      return tickAutomations(database, slot);
+      const fired = await tickAutomations(database, slot);
+      await purgeExpiredSpaces(database, config.filesDir, slot);
+      return fired;
     },
 
     /**

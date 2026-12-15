@@ -145,6 +145,12 @@ export const space = pgTable("space", {
   calendar: jsonb("calendar").$type<CalendarConfig>().notNull().default({ holidays: [], extraWorkdays: [] }),
   /** 空间主页的卡片；没配过时为空，主页显示默认内容。 */
   home: jsonb("home").$type<SpaceHome>(),
+  /**
+   * 删除空间：先进待删除状态，列表、搜索、工作台都不再出现，只有空间管理员还能进去；
+   * 30 天内可以撤销，到期后由后台彻底删除。企业管理员可以提前彻底删除。
+   */
+  deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  deletedBy: text("deleted_by").references(() => user.id),
   createdAt: createdAt(),
 });
 
@@ -1121,7 +1127,9 @@ export const notification = pgTable(
       .references(() => space.id, { onDelete: "cascade" }),
     workItemId: text("work_item_id").references(() => workItem.id, { onDelete: "cascade" }),
     kind: text("kind")
-      .$type<"mentioned" | "nodeAssigned" | "nodeCompleted" | "taskAssigned" | "automation" | "nudge" | "replied">()
+      .$type<
+        "mentioned" | "nodeAssigned" | "nodeCompleted" | "taskAssigned" | "automation" | "nudge" | "replied" | "space"
+      >()
       .notNull(),
     /** 列表里显示的一句话，生成时写好，避免前端再拼。 */
     text: text("text").notNull(),
@@ -1362,7 +1370,8 @@ export const userRelations = relations(user, ({ many }) => ({
   spaces: many(spaceMember),
 }));
 
-export const spaceRelations = relations(space, ({ many }) => ({
+export const spaceRelations = relations(space, ({ one, many }) => ({
+  deleter: one(user, { fields: [space.deletedBy], references: [user.id] }),
   members: many(spaceMember),
   workItemTypes: many(workItemType),
   workItems: many(workItem),

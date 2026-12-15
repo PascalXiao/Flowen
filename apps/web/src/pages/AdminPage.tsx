@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useActiveSpace } from "@/components/AppShell";
 import { AuditLog } from "@/components/AuditLog";
+import { SpaceTrashPanel } from "@/components/SpaceTrash";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/input";
@@ -15,12 +16,13 @@ import { useIsOrgAdmin } from "@/lib/org";
 const ADMIN_TABS = [
   ["members", "成员"],
   ["audit", "审计日志"],
+  ["spaceTrash", "空间回收站"],
 ] as const;
 type AdminTab = (typeof ADMIN_TABS)[number][0];
 
 /**
- * 企业管理：成员（所有注册的人，设置企业管理员）和审计日志（所有空间的配置、成员、权限、
- * 模板、团队、登录等操作）。只有企业管理员能进。
+ * 企业管理：成员（所有注册的人，设置企业管理员）、审计日志（所有空间的配置、成员、权限、
+ * 模板、团队、登录等操作）和空间回收站（删除的空间）。只有企业管理员能进。
  */
 export function AdminPage() {
   useActiveSpace(null);
@@ -48,6 +50,8 @@ export function AdminPage() {
           result.type === "complete" && <EmptyState title="只有企业管理员可以进入企业管理" />
         ) : tab === "members" ? (
           <Members users={users} />
+        ) : tab === "spaceTrash" ? (
+          <SpaceTrashPanel />
         ) : (
           <AuditLog people={users.map((u) => ({ id: u.id, name: u.name }))} />
         )}

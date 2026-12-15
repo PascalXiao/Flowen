@@ -20,7 +20,7 @@ import {
 } from "@fp/engine";
 import type { Transaction } from "@rocicorp/zero";
 import { z } from "zod";
-import { assertSpaceMembers, requireWriter, syncFieldAccess } from "./access.ts";
+import { assertSpaceMembers, requireWriter, spaceOpen, syncFieldAccess } from "./access.ts";
 import { withRuntimeOptions, writeFieldValue } from "./field-values.ts";
 import { recomputeFlow } from "./flow.ts";
 import { recomputeFormulas } from "./formulas.ts";
@@ -82,7 +82,7 @@ export async function createWorkItem(
   const type = await tx.run(
     zql.workItemType
       .where("id", args.typeId)
-      .whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", userID)))
+      .whereExists("space", (s) => s.where(spaceOpen(userID)))
       .one(),
   );
   if (!type) throw new Error("工作项类型不存在或没有权限。");

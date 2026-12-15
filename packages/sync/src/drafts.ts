@@ -1,5 +1,6 @@
 import type { Transaction } from "@rocicorp/zero";
 import { z } from "zod";
+import { spaceOpen } from "./access.ts";
 import { zql } from "./schema.gen.ts";
 
 /*
@@ -30,7 +31,7 @@ export async function saveItemDraft(tx: Transaction, args: z.output<typeof saveI
     const type = await tx.run(
       zql.workItemType
         .where("id", args.typeId)
-        .whereExists("space", (s) => s.whereExists("members", (m) => m.where("userId", userID)))
+        .whereExists("space", (s) => s.where(spaceOpen(userID)))
         .one(),
     );
     if (!type) throw new Error("工作项类型不存在或没有权限。");

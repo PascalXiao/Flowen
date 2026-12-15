@@ -1,5 +1,6 @@
-import { type Database, schema } from "@fp/db";
-import { and, eq, sql } from "drizzle-orm";
+import type { Database } from "@fp/db";
+import { spaceAccess } from "@fp/server";
+import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 export interface ListStats {
@@ -21,12 +22,9 @@ export async function listStats(
   typeIds: readonly string[],
 ): Promise<ListStats | null> {
   const { db } = database;
-  const [member] = await db
-    .select({ role: schema.spaceMember.role })
-    .from(schema.spaceMember)
-    .where(and(eq(schema.spaceMember.spaceId, spaceId), eq(schema.spaceMember.userId, userId)));
-  if (!member) return null;
-  const admin = member.role === "admin";
+  const role = await spaceAccess(db, spaceId, userId);
+  if (!role) return null;
+  const admin = role === "admin";
   const mine = sql`exists (select 1 from role_member r where r.work_item_id = w.id and r.user_id = ${userId})`;
   const access = (level: string) =>
     sql`exists (select 1 from type_access a where a.type_id = t.id and a.user_id = ${userId} and a.level = ${level})`;

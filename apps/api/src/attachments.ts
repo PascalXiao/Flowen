@@ -29,14 +29,22 @@ export function attachmentRoutes(
   /** 工作项所在空间里自己的角色；不是成员时为 null。 */
   async function roleOn(workItemId: string, userId: string) {
     const [row] = await database.db
-      .select({ spaceId: schema.workItem.spaceId, typeId: schema.workItem.typeId, role: schema.spaceMember.role })
+      .select({
+        spaceId: schema.workItem.spaceId,
+        typeId: schema.workItem.typeId,
+        role: schema.spaceMember.role,
+        spaceDeletedAt: schema.space.deletedAt,
+      })
       .from(schema.workItem)
       .innerJoin(
         schema.spaceMember,
         and(eq(schema.spaceMember.spaceId, schema.workItem.spaceId), eq(schema.spaceMember.userId, userId)),
       )
+      .innerJoin(schema.space, eq(schema.space.id, schema.workItem.spaceId))
       .where(eq(schema.workItem.id, workItemId));
-    return row ?? null;
+    // 待删除的空间只有管理员还能进
+    if (!row || (row.spaceDeletedAt && row.role !== "admin")) return null;
+    return row;
   }
 
   return new Hono()
