@@ -7,7 +7,7 @@ test("flow diagram shows delays on hover and you can nudge a node's other owners
   await demoSpace(page, "Pascal", `nudge-${suffix}@example.com`, `催办 ${suffix}`);
   await addMember(page, `lin-nudge-${suffix}@example.com`, "Lin");
   await openItems(page);
-  await createItem(page, "新品 N", { roles: ["开发：Pascal", "开发：Lin"] });
+  await createItem(page, "新品 N", { roles: ["技术负责人：Pascal", "技术负责人：Lin"] });
 
   // 把进行中的版本提案排到过去，流程图上就显示延期
   const flow = page.getByRole("region", { name: "流程" });

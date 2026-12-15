@@ -18,9 +18,9 @@ test("metrics group people dimensions by the teams they belong to", async ({ pag
   await demoSpace(page, "Pascal", `mteam-${suffix}@example.com`, `团队度量 ${suffix}`);
   await addMember(page, `lin-mteam-${suffix}@example.com`, lin);
   await openItems(page, "项目");
-  await createItem(page, "面霜立项", { roles: [`开发：${lin}`] });
+  await createItem(page, "面霜立项", { roles: [`技术负责人：${lin}`] });
   await openItems(page, "项目");
-  await createItem(page, "精华立项", { roles: ["开发：Pascal"] });
+  await createItem(page, "精华立项", { roles: ["技术负责人：Pascal"] });
 
   // 团队「前端」里只有 Lin，Pascal 不在任何团队
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "团队", exact: true }).click();
@@ -35,7 +35,7 @@ test("metrics group people dimensions by the teams they belong to", async ({ pag
   await dialog(page).getByRole("button", { name: "创建" }).click();
   await expect(dialog(page)).toHaveCount(0);
 
-  // 度量：按「开发」角色分组，统计到所属团队
+  // 度量：按「技术负责人」角色分组，统计到所属团队
   await page.goto("/");
   await page.getByRole("link", { name: `团队度量 ${suffix}` }).click();
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "度量" }).click();
@@ -43,7 +43,7 @@ test("metrics group people dimensions by the teams they belong to", async ({ pag
   const editor = dialog(page);
   await editor.getByLabel("图表名称").fill("开发团队分布");
   await choose(editor.getByLabel("数据来源"), { label: "项目" });
-  await choose(editor.getByLabel("分组维度"), "role:开发");
+  await choose(editor.getByLabel("分组维度"), "role:技术负责人");
   const preview = editor.getByRole("region", { name: "预览" });
   await expect(preview).toContainText(lin);
   await choose(editor.getByLabel("统计到"), "team");

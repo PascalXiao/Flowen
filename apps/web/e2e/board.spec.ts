@@ -61,13 +61,13 @@ test("board swimlanes by role and extra fields on cards", async ({ page }) => {
   await demoSpace(page, "Pascal", `lanes-${suffix}@example.com`, `泳道 ${suffix}`);
   await addMember(page, `lin-lanes-${suffix}@example.com`, "Lin");
   await openItems(page);
-  await createItem(page, "新品 L1", { roles: ["开发：Lin"] });
+  await createItem(page, "新品 L1", { roles: ["技术负责人：Lin"] });
   await openItems(page);
   await createItem(page, "新品 L2");
   await openItems(page);
   await page.getByRole("tab", { name: "看板" }).click();
 
-  await choose(page.getByLabel("泳道"), { label: "角色：开发" });
+  await choose(page.getByLabel("泳道"), { label: "角色：技术负责人" });
   const lane = (name: string) => page.getByRole("region", { name: `泳道 ${name}` });
   await expect(lane("Lin").getByRole("listitem", { name: "新品 L1" })).toBeVisible();
   await expect(lane("Lin").getByRole("listitem", { name: "新品 L2" })).toHaveCount(0);

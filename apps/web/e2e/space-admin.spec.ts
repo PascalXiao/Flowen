@@ -68,7 +68,7 @@ test("teams: build a team tree and filter work items by team", async ({ page }) 
   await openItems(page);
   await createItem(page, "我自己的");
   await openItems(page);
-  await createItem(page, "Lin 参与的", { roles: [`开发：Lin${suffix}`] });
+  await createItem(page, "Lin 参与的", { roles: [`技术负责人：Lin${suffix}`] });
 
   // 团队：建「研发」，再建挂在它下面的「前端」，Lin 在前端
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "团队", exact: true }).click();
