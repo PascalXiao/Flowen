@@ -35,6 +35,31 @@ export function runServerMutator(
 }
 export { notify } from "./notifications.ts";
 export {
+  type FeishuConfig,
+  feishuConfigFromEnv,
+  fetchFeishuOrg,
+  ORG_FILE_MAX_BYTES,
+  parseOrgFile,
+} from "./org-sources.ts";
+export {
+  applyOrgSync,
+  detachOrgSync,
+  dueForAutoSync,
+  normalizeSnapshot,
+  type OrgDepartment,
+  type OrgPerson,
+  type OrgSnapshot,
+  OrgSyncError,
+  type OrgSyncPlan,
+  type OrgSyncStatus,
+  orgSyncStatus,
+  planOrgSync,
+  previewOrgSync,
+  recordOrgSyncFailure,
+  runAutoOrgSync,
+  setOrgAutoSync,
+} from "./org-sync.ts";
+export {
   activeApprovers,
   canDecideJoin,
   decideJoin,

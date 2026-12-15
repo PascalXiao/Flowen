@@ -8,11 +8,13 @@ import {
   deliverWebhook,
   failAutomationRequest,
   failWebhookDelivery,
+  fetchFeishuOrg,
   matchRules,
   matchWebhooks,
   notify,
   pendingRequests,
   purgeExpiredSpaces,
+  runAutoOrgSync,
   runRule,
   sendAutomationRequest,
   tickAutomations,
@@ -73,12 +75,15 @@ export function createActivities(
     },
 
     /**
-     * 时钟每个整点调一次：给到点的定时规则和动态时间规则写事件；顺带彻底删除回收站里到期的空间。
-     * 两件事都可以安全重试。（放在同一个 activity 里，不改时钟 workflow 的步骤，已经在跑的时钟不受影响。）
+     * 时钟每个整点调一次：给到点的定时规则和动态时间规则写事件；顺带彻底删除回收站里到期的空间，
+     * 以及到时间的组织架构自动同步（每天一次）。都可以安全重试。
+     * （放在同一个 activity 里，不改时钟 workflow 的步骤，已经在跑的时钟不受影响。）
      */
     async tickAutomations(slot: number): Promise<number> {
       const fired = await tickAutomations(database, slot);
       await purgeExpiredSpaces(database, config.filesDir, slot);
+      const feishu = config.feishu;
+      await runAutoOrgSync(database, feishu ? () => fetchFeishuOrg(feishu) : null);
       return fired;
     },
 

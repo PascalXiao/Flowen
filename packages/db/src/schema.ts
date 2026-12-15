@@ -262,13 +262,34 @@ export const orgAdmin = pgTable("org_admin", {
 });
 
 /**
+ * 组织架构同步的设置和最近一次结果（只有一行，id = "org"）。放在 infra，不同步给前端，
+ * 企业管理页通过接口读。lastResult 里有没匹配上的人（姓名、邮箱），只给企业管理员看。
+ */
+export const orgSync = infra.table("org_sync", {
+  id: text("id").primaryKey(),
+  /** 每天自动从飞书通讯录同步一次（部署时配了飞书应用才生效）。 */
+  autoSync: boolean("auto_sync").notNull().default(false),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true, mode: "date" }),
+  lastRunBy: text("last_run_by"),
+  lastSource: text("last_source"),
+  lastResult: jsonb("last_result").$type<Record<string, unknown>>(),
+});
+
+/** 团队来源：手动建的，或从组织架构（部门）同步来的。 */
+export type TeamSource = "manual" | "org";
+
+/**
  * 团队：企业里的一组人，不属于某个空间。可以有多个上级团队（不成环）；
  * 团队管理员能改团队信息和成员；spaceIds 是可用空间，为空表示所有空间都能用。
  * 视图筛选、人员排期里可以按团队选人（取团队和它所有下级团队的成员）。
+ * source = org 的团队由组织架构同步维护：名称、上级和成员跟着部门走，不能手动改；
+ * externalId 是部门在组织架构里的 id。
  */
 export const team = pgTable("team", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  source: text("source").$type<TeamSource>().notNull().default("manual"),
+  externalId: text("external_id").unique(),
   description: text("description"),
   parentIds: jsonb("parent_ids").$type<string[]>().notNull().default([]),
   admins: jsonb("admins").$type<string[]>().notNull().default([]),
